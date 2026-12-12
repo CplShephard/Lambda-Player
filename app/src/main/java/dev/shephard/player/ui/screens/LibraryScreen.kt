@@ -6,6 +6,7 @@ package dev.shephard.player.ui.screens
 
 import dev.shephard.player.ui.components.m3.m3CardPress
 import dev.shephard.player.ui.components.m3.M3LibraryPill
+import dev.shephard.player.ui.components.m3.M3SearchField
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +55,8 @@ import dev.shephard.player.ui.screens.m3.M3EditTrackDialogLineage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +104,9 @@ fun LibraryScreen(
     val refreshing by libraryViewModel.isLoading.collectAsState()
     val miuixPullRefreshState = top.yukonga.miuix.kmp.basic.rememberPullToRefreshState()
     val m3PullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    val m3RefreshOffsetPx = with(LocalDensity.current) { 72.dp.toPx() }
     var manualRefreshIndicator by remember { mutableStateOf(false) }
+    var miuixRefreshSuccess by remember { mutableStateOf(false) }
     val songSort by prefs.librarySongSort.collectAsState(initial = 0)
     val sortDescending by prefs.librarySortDescending.collectAsState(initial = false)
     val folderFilter by prefs.libraryFolderFilter.collectAsState(initial = "")
@@ -194,20 +201,11 @@ fun LibraryScreen(
             exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
         ) {
             if (useMiuix) dev.shephard.player.ui.miuix.OutlinedTextField(songSearch, { songSearch = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isLandscape) 2.dp else 6.dp), singleLine = true, placeholder = { dev.shephard.player.ui.miuix.Text(strings.search) })
-            else OutlinedTextField(
-                value = songSearch,
-                onValueChange = { songSearch = it },
+            else M3SearchField(
+                query = songSearch,
+                onQueryChange = { songSearch = it },
+                placeholder = strings.search,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isLandscape) 2.dp else 6.dp),
-                singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                placeholder = { Text(strings.search) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
             )
         }
         // Keep the tabs on a solid surface instead of the dark, blurred Library overlay.
@@ -368,10 +366,27 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
             if (!permission.hasPermission) permission.requestPermission()
             else if (!manualRefreshIndicator && !refreshing) {
                 manualRefreshIndicator = true
+                miuixRefreshSuccess = false
+                val startedAt = android.os.SystemClock.elapsedRealtime()
                 libraryViewModel.refreshTracks() // Publish scan results immediately; delay only the indicator.
                 scope.launch {
-                    kotlinx.coroutines.delay(1400L)
-                    manualRefreshIndicator = false
+                    if (useMiuix) {
+                        // Wait for the real scan to finish, while retaining the existing minimum
+                        // indicator time. The native Miuix success animation lasts 200ms; follow
+                        // it with an extra one-second, localized success label.
+                        libraryViewModel.isLoading.first { it }
+                        libraryViewModel.isLoading.first { !it }
+                        val minimumRemaining = 1400L - (android.os.SystemClock.elapsedRealtime() - startedAt)
+                        if (minimumRemaining > 0L) delay(minimumRemaining)
+                        manualRefreshIndicator = false
+                        delay(220L)
+                        miuixRefreshSuccess = true
+                        delay(1000L)
+                        miuixRefreshSuccess = false
+                    } else {
+                        delay(1400L)
+                        manualRefreshIndicator = false
+                    }
                 }
             }
         }
@@ -382,8 +397,42 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
                     onRefresh = refreshLibrary,
                     modifier = Modifier.fillMaxSize(),
                     pullToRefreshState = miuixPullRefreshState,
+                    refreshTexts = listOf(
+                        strings.pullToRefresh,
+                        strings.releaseToRefresh,
+                        strings.refreshing,
+                        strings.refreshComplete,
+                    ),
                     content = pagerContent,
                 )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = miuixRefreshSuccess,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    enter = androidx.compose.animation.fadeIn(tween(160)),
+                    exit = androidx.compose.animation.fadeOut(tween(180)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MiuixAppTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dev.shephard.player.ui.miuix.Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = MiuixAppTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        dev.shephard.player.ui.miuix.Text(
+                            text = strings.refreshComplete,
+                            style = MiuixAppTheme.typography.bodyMedium,
+                            color = MiuixAppTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
             }
         } else {
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -398,7 +447,17 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                 },
-                content = { pagerContent() },
+                content = {
+                    Box(
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            // Move the library with the pull indicator. PullToRefreshBox animates
+                            // distanceFraction back to zero when refreshing completes.
+                            translationY = m3PullRefreshState.distanceFraction.coerceIn(0f, 1f) * m3RefreshOffsetPx
+                        },
+                    ) {
+                        pagerContent()
+                    }
+                },
             )
         }
     }

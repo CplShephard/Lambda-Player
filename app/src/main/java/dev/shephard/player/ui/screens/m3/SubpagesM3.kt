@@ -159,7 +159,6 @@ fun SettingsScreenM3(
                     modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = listBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    LineageSectionHeader(title = strings.settings)
                     SettingsNavigationCardM3(strings.themeSettings, strings.themeSettingsSummary, Icons.Filled.ColorLens, onOpenThemeSettings, horizontalPadding = 0.dp, verticalPadding = 0.dp)
                     SettingsNavigationCardM3(strings.playbackSettings, strings.playbackSettingsSummary, Icons.Filled.Headphones, onOpenPlayerSettings, horizontalPadding = 0.dp, verticalPadding = 0.dp)
                 }
@@ -177,7 +176,6 @@ fun SettingsScreenM3(
                 contentPadding = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + listBottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { LineageSectionHeader(title = strings.settings) }
                 item { SettingsNavigationCardM3(strings.themeSettings, strings.themeSettingsSummary, Icons.Filled.ColorLens, onOpenThemeSettings) }
                 item { SettingsNavigationCardM3(strings.playbackSettings, strings.playbackSettingsSummary, Icons.Filled.Headphones, onOpenPlayerSettings) }
                 item { SettingsNavigationCardM3(strings.aboutLambdaPlayerTitle, strings.aboutLambdaPlayerSummary, Icons.Filled.Info, onOpenAbout) }
@@ -259,7 +257,6 @@ fun PlayerSettingsScreenM3(
     val playWith by prefs.playWithOthers.collectAsState(initial = false)
     val lyricsAutoSearch by prefs.lyricsAutoSearchMode.collectAsState(initial = LyricsAutoSearchMode.OFF)
     val volumeNormalization by prefs.volumeNormalization.collectAsState(initial = VolumeNormalization.NONE)
-    val carouselStyle by prefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
 
             val m3TopBarState = rememberExpressiveTopBarState()
             Scaffold(
@@ -296,15 +293,6 @@ fun PlayerSettingsScreenM3(
                             title = strings.gapless,
                             checked = gapless,
                             onCheckedChange = { scope.launch { prefs.setGaplessEnabled(it) } }
-                        )
-                    }
-                    item {
-                        val modes = dev.shephard.player.player.CarouselStyle.visibleOptions
-                        DropDownMenuWidget(
-                            icon = Icons.Filled.MusicNote, title = strings.carouselTitle, description = strings.carouselDescription,
-                            choice = modes.indexOf(carouselStyle).coerceAtLeast(0),
-                            data = listOf(strings.carouselNoPeek, strings.carouselOnePeek),
-                            onChoiceChange = { idx -> modes.getOrNull(idx)?.let { style -> scope.launch { prefs.setCarouselStyle(style) } } }
                         )
                     }
                     item {
@@ -401,7 +389,7 @@ private fun OrphanCleanupCardM3(
     Column(modifier = Modifier.fillMaxWidth()) {
         LineageSectionHeader(title = strings.orphanCleanupSection)
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
             shape = RoundedCornerShape(20.dp),
             colors = m3ItemCardColors(),
         ) {
@@ -409,7 +397,7 @@ private fun OrphanCleanupCardM3(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text(
                         text = strings.orphanCleanupTitle,

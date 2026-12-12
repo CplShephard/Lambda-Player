@@ -175,7 +175,7 @@ fun NavGraph(
         predictiveBackAnimation == PredictiveBackAnimation.SCALE ||
         predictiveBackAnimation == PredictiveBackAnimation.CLASSIC
     val backdropColor = if (useMiuix) {
-        MiuixAppTheme.colorScheme.background
+        MiuixAppTheme.colorScheme.surfaceContainer
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
@@ -449,6 +449,13 @@ fun NavGraph(
         LocalBottomOverlayHeight provides overlayHeight,
     ) {
         Box(modifier = modifier) {
+            if (useMiuix) {
+                // Keep the destination surface in its own layer behind NavDisplay. Classic
+                // predictive back scales the outgoing page and must reveal this route backdrop.
+                Box(
+                    modifier = Modifier.fillMaxSize().background(backdropColor),
+                )
+            }
             key(useMiuix) {
                 NavDisplay(
                     backStack = backStack,

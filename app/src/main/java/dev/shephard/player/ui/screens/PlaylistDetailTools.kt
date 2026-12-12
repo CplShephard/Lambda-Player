@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.components.PlaylistCoverArt
 import dev.shephard.player.ui.i18n.LocalStrings
@@ -49,10 +50,20 @@ internal fun PlaylistDetailMenu(miuix: Boolean, playlist: LocalPlaylist, onDismi
             LibraryText(s.libraryOptions, miuix, Modifier.padding(start = 8.dp, bottom = 4.dp), color = fg, bold = true)
             LibraryText(playlist.name, miuix, Modifier.padding(start = 8.dp, bottom = 12.dp), color = fg.copy(alpha = .66f))
             @Composable fun Action(icon: ImageVector, text: String, action: () -> Unit) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(card).clickable { closeThen(action) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LibraryIcon(icon, null, miuix, fg, Modifier.size(22.dp))
-                    LibraryText(text, miuix, Modifier.padding(start = 16.dp), color = fg)
+                if (miuix) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(card).clickable { closeThen(action) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LibraryIcon(icon, null, true, fg, Modifier.size(22.dp))
+                        LibraryText(text, true, Modifier.padding(start = 16.dp), color = fg)
+                    }
+                } else {
+                    M3LibraryPill(
+                        label = text,
+                        selected = false,
+                        onClick = { closeThen(action) },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = icon,
+                    )
                 }
             }
             Action(Icons.Default.PlayArrow, s.play, onPlay)
@@ -101,7 +112,10 @@ internal fun PlaylistDetailEditor(miuix: Boolean, playlist: LocalPlaylist, track
                     LibraryIcon(Icons.Default.Edit, s.cover, miuix, fg, Modifier.size(18.dp))
                 }
             }
-            if (playlist.coverUri != null) LibraryText(s.removeCover, miuix, Modifier.clickable(onClick = onRemoveCover).padding(6.dp), color = accent)
+            if (playlist.coverUri != null) {
+                if (miuix) LibraryText(s.removeCover, true, Modifier.clickable(onClick = onRemoveCover).padding(6.dp), color = accent)
+                else M3LibraryPill(s.removeCover, selected = false, onClick = onRemoveCover, modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Default.Delete)
+            }
             if (miuix) dev.shephard.player.ui.miuix.OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { dev.shephard.player.ui.miuix.Text(s.playlistName, color = fg) })
             else androidx.compose.material3.OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true,

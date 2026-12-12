@@ -35,6 +35,7 @@ import dev.shephard.player.ui.components.miuixWidgetClick
 import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.glass.blurSurface
 import dev.shephard.player.ui.components.m3.m3CardPress
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
@@ -65,7 +66,7 @@ internal fun Modifier.libraryItemOutline(miuix: Boolean, shape: Shape): Modifier
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)
     }
-    return border(1.dp, outlineColor, shape)
+    return if (miuix) border(1.dp, outlineColor, shape) else this
 }
 
 @Composable
@@ -96,10 +97,20 @@ internal fun LibraryChoiceDrawer(miuix: Boolean, title: String, choices: List<Tr
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             LibraryText(title, miuix, Modifier.padding(8.dp), color = ink, bold = true)
             choices.forEach { (label, selected, action) ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(card).clickable(onClick = action)
-                    .padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LibraryText(label, miuix, Modifier.weight(1f), color = if (selected) accent else ink)
-                    if (selected) LibraryIcon(Icons.Default.Check, null, miuix, accent)
+                if (miuix) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(card).clickable(onClick = action)
+                        .padding(horizontal = 16.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                        LibraryText(label, true, Modifier.weight(1f), color = if (selected) accent else ink)
+                        if (selected) LibraryIcon(Icons.Default.Check, null, true, accent)
+                    }
+                } else {
+                    M3LibraryPill(
+                        label = label,
+                        selected = selected,
+                        onClick = action,
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = if (selected) Icons.Default.Check else null,
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))

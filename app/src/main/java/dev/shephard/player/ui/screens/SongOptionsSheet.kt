@@ -35,6 +35,7 @@ import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.data.formattedDuration
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
@@ -133,16 +134,28 @@ internal fun SongOptionsSheet(
                         actions += Triple(strings.editMusic, Icons.Default.Edit) { closeThen(onEdit) }
                         if (onRemoveFromPlaylist != null) actions += Triple(strings.removeFromPlaylist, Icons.Default.RemoveCircleOutline) { closeThen(onRemoveFromPlaylist) }
                         if (onDelete != null) actions += Triple(strings.delete, Icons.Default.Delete) { closeThen(onDelete) }
-                        actions.chunked(2).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { (label, icon, action) ->
-                                    Row(Modifier.weight(1f).heightIn(min = 58.dp).clip(RoundedCornerShape(15.dp)).background(card)
-                                        .clickable(onClick = action).padding(vertical = 12.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        LibraryIcon(icon, null, useMiuix, foreground, Modifier.size(21.dp))
-                                        LibraryText(label, useMiuix, Modifier.padding(start = 10.dp), color = foreground, maxLines = 2)
+                        if (useMiuix) {
+                            actions.chunked(2).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { (label, icon, action) ->
+                                        Row(Modifier.weight(1f).heightIn(min = 58.dp).clip(RoundedCornerShape(15.dp)).background(card)
+                                            .clickable(onClick = action).padding(vertical = 12.dp, horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            LibraryIcon(icon, null, true, foreground, Modifier.size(21.dp))
+                                            LibraryText(label, true, Modifier.padding(start = 10.dp), color = foreground, maxLines = 2)
+                                        }
                                     }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        } else {
+                            actions.forEach { (label, icon, action) ->
+                                M3LibraryPill(
+                                    label = label,
+                                    selected = false,
+                                    onClick = action,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    leadingIcon = icon,
+                                )
                             }
                         }
                     }

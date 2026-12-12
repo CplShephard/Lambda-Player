@@ -4,17 +4,14 @@
 
 package dev.shephard.player.ui.screens
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -28,10 +25,10 @@ import dev.shephard.player.ui.components.BouncyIconButton
 import dev.shephard.player.ui.components.MinimalSeekBar
 import dev.shephard.player.ui.components.MiuixPlayPauseButton
 import dev.shephard.player.ui.components.m3.M3WavySlider
+import dev.shephard.player.ui.components.m3.M3SearchField
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -56,9 +53,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -71,13 +65,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
@@ -93,11 +85,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -115,7 +104,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -127,20 +115,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import dev.shephard.player.player.LyricsSearchResult
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.SyncedLyricLine
-import dev.shephard.player.ui.util.rememberDeviceCornerRadius
-import dev.shephard.player.ui.util.TrackOverlayForBack
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.NavigationEventTransitionState
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.runtime.snapshotFlow
-import top.yukonga.miuix.kmp.nav.gesture.WindowNavigationEventBridge
-import top.yukonga.miuix.kmp.anim.folmeSpring
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import kotlinx.coroutines.Dispatchers
@@ -154,22 +133,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 
-private fun Context.findLyricsActivity(): Activity? {
-    var current: Context = this
-    while (current is ContextWrapper) {
-        if (current is Activity) return current
-        val next = current.baseContext
-        if (next === current) break
-        current = next
-    }
-    return current as? Activity
-}
-
 @Composable
 fun FullScreenLyricsExperience(
     playerViewModel: PlayerViewModel,
     useMiuix: Boolean,
-    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val strings = LocalStrings.current
     val state by playerViewModel.uiState.collectAsState()
@@ -178,16 +146,6 @@ fun FullScreenLyricsExperience(
     val syncOffsetMs by playerViewModel.lyricsSyncOffsetMs.collectAsState()
     val isRemixed by playerViewModel.isRemixed.collectAsState()
     val context = LocalContext.current
-    val activity = remember(context) { context.findLyricsActivity() }
-    DisposableEffect(activity) {
-        val previousOrientation = activity?.requestedOrientation
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        onDispose {
-            if (activity != null && previousOrientation != null && !activity.isFinishing) {
-                activity.requestedOrientation = previousOrientation
-            }
-        }
-    }
     val preferences = remember(context) { PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
     val savedBlurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
@@ -205,13 +163,7 @@ fun FullScreenLyricsExperience(
     val primary = if (useMiuix) MiuixAppTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
     val textStyle = if (useMiuix) MiuixAppTheme.typography.bodyMedium else MaterialTheme.typography.bodyMedium
     val titleStyle = if (useMiuix) MiuixAppTheme.typography.titleLarge else MaterialTheme.typography.titleLarge
-    val coverTint = Color(state.glowColorArgb)
-    val m3LyricsBackground by animateColorAsState(
-        targetValue = lerp(MaterialTheme.colorScheme.surface, coverTint, 0.34f),
-        animationSpec = tween(520),
-        label = "m3LyricsCoverTint",
-    )
-    val lyricsBackground = if (useMiuix) Color.Transparent else m3LyricsBackground
+    val lyricsBackground = if (useMiuix) Color.Transparent else MaterialTheme.colorScheme.surface
     val lyricsForeground = if (useMiuix || lyricsBackground.luminance() < 0.52f) Color.White else Color(0xFF17131A)
     var blurStrength by remember { mutableFloatStateOf(36f) }
     LaunchedEffect(savedBlurStrength) { blurStrength = savedBlurStrength.coerceIn(0f, 64f) }
@@ -224,7 +176,6 @@ fun FullScreenLyricsExperience(
     }
     val promptedTracks = remember { mutableSetOf<Long>() }
     var showSettings by remember { mutableStateOf(false) }
-    var lyricsOnly by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
     var editText by remember { mutableStateOf("") }
@@ -369,144 +320,25 @@ fun FullScreenLyricsExperience(
         }
     }
 
-    TrackOverlayForBack()
-    val backProgress = remember { Animatable(0f) }
-    val openProgress = remember { Animatable(0f) }
-    var closing by remember { mutableStateOf(false) }
-    // Match the theme's actual sheet motion specs, while retaining a full-screen Dialog.
-    val openSpec = if (useMiuix) folmeSpring<Float>(damping = 0.9f, response = 0.38f)
-        else MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val closeSpec = if (useMiuix) folmeSpring<Float>(damping = 0.9f, response = 0.38f)
-        else MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    LaunchedEffect(Unit) { openProgress.animateTo(1f, openSpec) }
-    val closeAnimated: () -> Unit = {
-        if (!closing) {
-            closing = true
-            scope.launch {
-                openProgress.animateTo(0f, closeSpec)
-                onDismiss()
-            }
-        }
-    }
-    val deviceCornerRadius = rememberDeviceCornerRadius()
-
-    // This remains a full-screen Dialog, not a bottom sheet; only its motion follows the sheet.
-    Dialog(
-        onDismissRequest = { if (lyricsOnly) lyricsOnly = false else closeAnimated() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
-        ),
-    ) {
-        // The dialog has its own window. Match the display bounds, including the short-edge
-        // cutout area, rather than leaving a thin strip outside the lyrics content.
-        val dialogView = androidx.compose.ui.platform.LocalView.current
-        androidx.compose.runtime.DisposableEffect(dialogView) {
-            val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            window?.apply {
-                setWindowAnimations(0)
-                if (useMiuix) {
-                    // Lyrics are transparent over Now Playing's already-rendered ambient artwork.
-                    setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-                    clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                    setDimAmount(0f)
-                }
-                clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
-                addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-                @Suppress("DEPRECATION")
-                statusBarColor = android.graphics.Color.TRANSPARENT
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    isStatusBarContrastEnforced = false
-                }
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    attributes = attributes.apply {
-                        layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                    }
-                }
-                setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-            }
-            onDispose { /* This window belongs only to this dialog and is destroyed with it. */ }
-        }
-        // Keep status icons legible over the lyrics backdrop without hiding the system bar.
-        val darkStatusIcons = lyricsForeground.luminance() < 0.5f
-        LaunchedEffect(dialogView, darkStatusIcons) {
-            val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            if (window != null) {
-                val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                if (controller.isAppearanceLightStatusBars != darkStatusIcons) controller.isAppearanceLightStatusBars = darkStatusIcons
-            }
-        }
-        WindowNavigationEventBridge()
-        val navigationBack = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-        NavigationBackHandler(
-            state = navigationBack,
-            isBackEnabled = !showOptions && !closing,
-            onBackCancelled = { scope.launch { backProgress.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = 380f)) } },
-            onBackCompleted = {
-                if (lyricsOnly) { lyricsOnly = false; scope.launch { backProgress.snapTo(0f) } }
-                else closeAnimated()
-            },
-        )
-        LaunchedEffect(navigationBack, lyricsOnly) {
-            snapshotFlow { navigationBack.transitionState }.collect { transition ->
-                if (!lyricsOnly && transition is NavigationEventTransitionState.InProgress &&
-                    transition.direction == NavigationEventTransitionState.TRANSITIONING_BACK) {
-                    backProgress.snapTo(transition.latestEvent.progress.coerceIn(0f, 1f))
-                }
-            }
-        }
-        val insetTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val contentTop by animateDpAsState(if (lyricsOnly) 0.dp else insetTop, tween(220), label = "lyricsFullscreenInset")
-        CompositionLocalProvider(LocalLyricsForeground provides lyricsForeground) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(20f)
-                    .graphicsLayer {
-                        val p = backProgress.value.coerceIn(0f, 1f)
-                        val entrance = openProgress.value.coerceIn(0f, 1f)
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                        if (useMiuix) {
-                            // Miuix drawer follows predictive back down the screen.
-                            translationY = size.height * ((1f - entrance) + entrance * p)
-                        } else {
-                            // M3 drawer scales towards its bottom edge while back progresses.
-                            translationY = size.height * (1f - entrance)
-                            scaleX = 1f - min(48.dp.toPx(), size.width) / size.width.coerceAtLeast(1f) * p
-                            scaleY = 1f - min(24.dp.toPx(), size.height) / size.height.coerceAtLeast(1f) * p
-                        }
-                        shape = RoundedCornerShape(deviceCornerRadius * maxOf(p, 1f - entrance))
-                        clip = p > 0.001f || entrance < 0.999f
-                    }
-            ) {
-                // Miuix lyrics reuse the Now Playing window's AmbientGlowBackground below this
-                // transparent dialog. M3 keeps its own theme-tinted solid backdrop.
-                if (!useMiuix) Box(Modifier.fillMaxSize().background(lyricsBackground))
-
+    CompositionLocalProvider(LocalLyricsForeground provides lyricsForeground) {
         Column(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
-                .padding(top = contentTop)
-                .navigationBarsPadding()
+                .background(lyricsBackground)
                 .padding(horizontal = 16.dp)
         ) {
-            androidx.compose.animation.AnimatedVisibility(visible = !lyricsOnly,
-                enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) {
                 LyricsHeader(
                 title = strings.lyrics,
                 subtitle = track?.let { "${it.title} · ${it.artist}" }.orEmpty(),
                 titleStyle = titleStyle,
                 bodyStyle = textStyle,
-                onClose = closeAnimated,
                 onOptions = { showOptions = true },
-                onFullScreen = if (showSearch || isEditing) null else ({ lyricsOnly = true }),
                 onSaveEdit = if (isEditing) ({
                     if (editText != editSource) playerViewModel.setManualLyricsText(editText)
                     isEditing = false
                 }) else null,
                 strings = strings,
                 )
-            }
 
             if (showOptions) {
                 LyricsOptionsDrawer(
@@ -610,6 +442,7 @@ fun FullScreenLyricsExperience(
                 "search" -> {
                     val displayedSearch = if (showSearch) searchState else lastSearchForExit
                     LyricsSearchPanel(
+                        useMiuix = useMiuix,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
@@ -673,7 +506,7 @@ fun FullScreenLyricsExperience(
                         Spacer(Modifier.height(14.dp))
                         BasicText(strings.noLyricsFound, style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.78f)))
                         Spacer(Modifier.height(16.dp))
-                        if (!lyricsOnly) LyricsPill(
+                        LyricsPill(
                             label = strings.downloadLyrics,
                             primary = primary,
                             onClick = {
@@ -681,7 +514,7 @@ fun FullScreenLyricsExperience(
                                 playerViewModel.searchLyrics(searchQuery.ifBlank { track?.title.orEmpty() })
                             },
                         )
-                        if (!lyricsOnly && searchState.isLoading) {
+                        if (searchState.isLoading) {
                             Spacer(Modifier.height(14.dp))
                             CircularProgressIndicator(color = primary, modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
                         }
@@ -801,8 +634,6 @@ fun FullScreenLyricsExperience(
               }
             }
 
-            androidx.compose.animation.AnimatedVisibility(visible = !lyricsOnly,
-                enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) {
                 LyricsPlaybackControls(
                 isPlaying = state.isPlaying,
                 progressMs = progress.positionMs,
@@ -829,11 +660,7 @@ fun FullScreenLyricsExperience(
                 onNext = playerViewModel::skipToNext,
                 strings = strings,
                 )
-            }
         }
-            }
-        }
-
     }
 }
 
@@ -843,23 +670,16 @@ private fun LyricsHeader(
     subtitle: String,
     titleStyle: TextStyle,
     bodyStyle: TextStyle,
-    onClose: () -> Unit,
     onOptions: () -> Unit,
-    onFullScreen: (() -> Unit)?,
     onSaveEdit: (() -> Unit)?,
     strings: dev.shephard.player.ui.i18n.Strings,
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        LyricsIconButton(Icons.AutoMirrored.Filled.ArrowBack, strings.cancel, onClose)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             BasicText(title, style = titleStyle.copy(color = LocalLyricsForeground.current, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(subtitle, style = bodyStyle.copy(color = LocalLyricsForeground.current.copy(alpha = .7f), fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onSaveEdit != null) LyricsIconButton(Icons.Filled.Check, strings.lyricsSave, onSaveEdit)
-        if (onFullScreen != null) {
-            LyricsIconButton(Icons.Filled.Fullscreen, strings.lyrics, onFullScreen)
-            Spacer(Modifier.width(10.dp))
-        }
         LyricsIconButton(Icons.Filled.MoreVert, strings.lyricsOptions, onOptions)
     }
 }
@@ -893,13 +713,24 @@ private fun LyricsOptionsDrawer(
             Column(Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp)) {
                 BasicText(strings.lyricsOptions, style = MaterialTheme.typography.titleLarge.copy(color = fg, fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 12.dp))
                 @Composable fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, action: () -> Unit) {
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(cardColor)
-                        .clickable(enabled = enabled, onClick = action).padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(icon, null, tint = if (enabled) accent else fg.copy(alpha = .3f))
-                        Spacer(Modifier.width(14.dp))
-                        BasicText(label, style = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) fg else fg.copy(alpha = .3f)))
+                    if (useMiuix) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(cardColor)
+                            .clickable(enabled = enabled, onClick = action).padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, null, tint = if (enabled) accent else fg.copy(alpha = .3f))
+                            Spacer(Modifier.width(14.dp))
+                            BasicText(label, style = MaterialTheme.typography.bodyLarge.copy(color = if (enabled) fg else fg.copy(alpha = .3f)))
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    } else {
+                        M3LibraryPill(
+                            label = label,
+                            selected = false,
+                            onClick = action,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            leadingIcon = icon,
+                        )
                     }
-                    Spacer(Modifier.height(4.dp))
                 }
                 Action(Icons.Filled.Search, strings.search, action = { closeThen(onSearch) })
                 Action(Icons.Filled.FolderOpen, strings.lyricsImport, action = { closeThen(onImport) })
@@ -981,8 +812,15 @@ private fun LyricsSettingsPanel(
                 onClick = { onAutoScrollChange(!autoScroll) },
             )
             Spacer(Modifier.weight(1f))
-            LyricsIconButton(Icons.Filled.FileDownload, "Export lyrics", onExport, enabled = exportEnabled)
         }
+        M3LibraryPill(
+            label = strings.lyricsExport,
+            selected = false,
+            onClick = onExport,
+            enabled = exportEnabled,
+            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = Icons.Filled.FileDownload,
+        )
         BasicText(
             "${strings.blurEffect} · ${blurStrength.toInt()} dp",
             style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.75f), fontSize = 12.sp),
@@ -1126,6 +964,7 @@ private fun MiuixLyricsSettingsPanel(
 
 @Composable
 private fun LyricsSearchPanel(
+    useMiuix: Boolean,
     modifier: Modifier = Modifier,
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1140,28 +979,40 @@ private fun LyricsSearchPanel(
     strings: dev.shephard.player.ui.i18n.Strings,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(LocalLyricsForeground.current.copy(alpha = 0.12f))
-                .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
-                if (query.isBlank()) BasicText(strings.lyricsSearchPrompt, style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.5f)))
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    textStyle = textStyle.copy(color = LocalLyricsForeground.current, fontSize = 16.sp),
-                    cursorBrush = SolidColor(primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSearch() }),
-                )
+        if (useMiuix) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LocalLyricsForeground.current.copy(alpha = 0.12f))
+                    .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    if (query.isBlank()) BasicText(strings.lyricsSearchPrompt, style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.5f)))
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        textStyle = textStyle.copy(color = LocalLyricsForeground.current, fontSize = 16.sp),
+                        cursorBrush = SolidColor(primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                    )
+                }
+                // Keep Miuix's established list search action glyph and hit target.
+                LyricsIconButton(Icons.Filled.Search, strings.search, onSearch, selected = true, primary = primary)
             }
-            LyricsIconButton(Icons.Filled.Search, strings.search, onSearch, selected = true, primary = primary)
+        } else {
+            M3SearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                placeholder = strings.lyricsSearchPrompt,
+                onSearch = onSearch,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIconOnClick = onSearch,
+            )
         }
 
         var lastResults by remember { mutableStateOf(results) }

@@ -77,7 +77,6 @@ fun MainContainer(
         val backStack = remember { mutableStateListOf<NavKey>(MainRoute) }
         val coverTransitionCoordinator = remember { CoverTransitionCoordinator() }
         var showNowPlaying by remember { mutableStateOf(false) }
-        var returnToNowPlayingRoute by remember { mutableStateOf<NavKey?>(null) }
         var miniPlayerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
         val pagerState = rememberPagerState(
@@ -98,12 +97,6 @@ fun MainContainer(
         }
 
         val topKey = backStack.last()
-        LaunchedEffect(topKey, returnToNowPlayingRoute) {
-            if (returnToNowPlayingRoute != null && topKey == returnToNowPlayingRoute) {
-                returnToNowPlayingRoute = null
-                showNowPlaying = true
-            }
-        }
         val submenuOpen = topKey is ThemeRoute || topKey is PlayerRoute ||
             topKey is AboutRoute || topKey is StatsRoute || topKey is PlaylistDetailRoute || topKey is AlbumDetailRoute
 
@@ -177,34 +170,12 @@ fun MainContainer(
                     NowPlayingSheet(
                         playerViewModel = playerViewModel,
                         collapsedBounds = miniPlayerBounds,
-                        onAlbumClick = { track ->
-                            val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
-                            if (backStack.lastOrNull() != destination) {
-                                coverTransitionCoordinator.startOpening(
-                                    albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
-                                )
-                                returnToNowPlayingRoute = backStack.lastOrNull()
-                                backStack.add(destination)
-                            }
-                            showNowPlaying = false
-                        },
                         onDismiss = { showNowPlaying = false }
                     )
                 } else {
                     M3NowPlayingSheet(
                         playerViewModel = playerViewModel,
                         collapsedBounds = miniPlayerBounds,
-                        onAlbumClick = { track ->
-                            val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
-                            if (backStack.lastOrNull() != destination) {
-                                coverTransitionCoordinator.startOpening(
-                                    albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
-                                )
-                                returnToNowPlayingRoute = backStack.lastOrNull()
-                                backStack.add(destination)
-                            }
-                            showNowPlaying = false
-                        },
                         onDismiss = { showNowPlaying = false }
                     )
                 }

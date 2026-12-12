@@ -70,17 +70,8 @@ object PrefsKeys {
     val LYRICS_SKIP_SEARCH_PROMPT = booleanPreferencesKey("lyrics_skip_search_prompt")
     val LYRICS_TRANSLATION_VISIBLE = booleanPreferencesKey("lyrics_translation_visible")
     val LYRICS_TRANSLATION_LANGUAGE = stringPreferencesKey("lyrics_translation_language")
-    val CAROUSEL_STYLE = stringPreferencesKey("carousel_style")
     val STATS_TOP_COUNT = intPreferencesKey("stats_top_count")
     val LYRICS_SYNC_OFFSETS_JSON = stringPreferencesKey("lyrics_sync_offsets_json")
-}
-
-object CarouselStyle {
-    const val NO_PEEK = "no_peek"
-    const val ONE_PEEK = "one_peek"
-    const val TWO_PEEK = "two_peek"
-    val all = listOf(NO_PEEK, ONE_PEEK, TWO_PEEK)
-    val visibleOptions = listOf(NO_PEEK, ONE_PEEK)
 }
 
 object ThemeModePreference {
@@ -269,9 +260,6 @@ class PreferencesManager(private val context: Context) {
         it[PrefsKeys.LYRICS_AUTO_SCROLL_ENABLED] ?: true
     }
 
-    val carouselStyle: Flow<String> = context.dataStore.data.map {
-        it[PrefsKeys.CAROUSEL_STYLE]?.takeIf { style -> style in CarouselStyle.all } ?: CarouselStyle.NO_PEEK
-    }
 
     val lyricsSkipSearchPrompt: Flow<Boolean> = context.dataStore.data.map {
         it[PrefsKeys.LYRICS_SKIP_SEARCH_PROMPT] ?: false
@@ -584,9 +572,6 @@ class PreferencesManager(private val context: Context) {
         context.dataStore.edit { it[PrefsKeys.LYRICS_AUTO_SCROLL_ENABLED] = enabled }
     }
 
-    suspend fun setCarouselStyle(style: String) {
-        if (style in CarouselStyle.all) context.dataStore.edit { it[PrefsKeys.CAROUSEL_STYLE] = style }
-    }
 
     suspend fun setLyricsSkipSearchPrompt(skip: Boolean) {
         context.dataStore.edit { it[PrefsKeys.LYRICS_SKIP_SEARCH_PROMPT] = skip }

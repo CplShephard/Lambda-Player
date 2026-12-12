@@ -5,7 +5,6 @@ package dev.shephard.player.ui.screens.m3
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +40,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -185,8 +183,13 @@ fun MusicScreenM3(
                     }
                 }
                 isLoading && tracks.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                    val initialRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+                    Box(Modifier.fillMaxSize()) {
+                        androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+                            state = initialRefreshState,
+                            isRefreshing = true,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
                 }
                 hasScanned && tracks.isEmpty() -> {
@@ -268,7 +271,6 @@ fun MusicScreenM3(
                                         modifier = Modifier.fillMaxWidth().animateItem().padding(vertical = 2.dp),
                                         shape = RoundedCornerShape(20.dp),
                                         colors = m3ItemCardColors(),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
                                     ) {
                                         LineageListItemWithThumbnail(
                                             headline = track.title,
@@ -297,7 +299,6 @@ fun MusicScreenM3(
                                             .padding(horizontal = 12.dp, vertical = 2.dp),
                                         shape = RoundedCornerShape(20.dp),
                                         colors = m3ItemCardColors(),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
                                     ) {
                                         LineageListItemWithThumbnail(
                                             headline = track.title,

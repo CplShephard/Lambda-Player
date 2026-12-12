@@ -6,9 +6,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +28,6 @@ import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import dev.shephard.player.data.AudioTrack
-import dev.shephard.player.player.CarouselStyle
-import dev.shephard.player.ui.navigation.albumCoverTransitionKey
-import dev.shephard.player.ui.navigation.coverTransitionSource
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -50,9 +45,7 @@ fun AlbumCarousel(
     currentIndex: Int,
     requestedIndex: Int?,
     isPlaying: Boolean,
-    carouselStyle: String,
     onSongSelected: (Int) -> Unit,
-    onAlbumClick: (AudioTrack) -> Unit,
     modifier: Modifier = Modifier,
     placeholderColor: Color = Color.DarkGray,
     placeholderContentColor: Color = Color.White,
@@ -136,21 +129,12 @@ fun AlbumCarousel(
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "albumCarouselPausedScale",
     )
-    BoxWithConstraints(modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }) {
-        val effectiveCarouselStyle = if (pagerState.pageCount == 1) CarouselStyle.NO_PEEK else carouselStyle
-        // In one-neighbour mode, keep the focused artwork at the same size as full-cover mode;
-        // the unused horizontal area (when height-constrained) reveals the following page.
-        val onePeekPageWidth = if (effectiveCarouselStyle == CarouselStyle.ONE_PEEK) {
-            minOf(maxWidth, maxHeight)
-        } else null
+    Box(modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }) {
         ParallaxAlbumPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
-            pageWidthOverride = onePeekPageWidth,
             itemSpacing = 8.dp,
             itemCornerRadius = 24.dp,
-            carouselStyle = effectiveCarouselStyle,
-            carouselWidth = maxWidth,
             itemKey = { index ->
                 val track = queue.getOrNull(index)
                 if (index == actualIndex && track != null && track.id in duplicateIds)
@@ -160,44 +144,11 @@ fun AlbumCarousel(
         ) { index ->
             val track = queue[index]
             val isFocused = pagerState.currentPage == index
-            val canOpenAlbum = isFocused && ((track.albumId ?: 0L) > 0L || track.album.isNotBlank())
-            val albumKey = albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.aspectRatio(1f)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(placeholderColor)
-                        .clickable(
-                            enabled = canOpenAlbum,
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { onAlbumClick(track) },
-                        )
-                        .then(
-                            if (canOpenAlbum) Modifier.coverTransitionSource(albumKey, cornerRadius = 24.dp) {
-                                Box(
-                                    Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(placeholderColor),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val art = track.albumArtUri
-                                    if (art != null) {
-                                        AsyncImage(
-                                            model = rememberStaticArtwork(art),
-                                            contentDescription = null,
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Filled.MusicNote,
-                                            contentDescription = null,
-                                            tint = placeholderContentColor,
-                                            modifier = Modifier.size(64.dp),
-                                        )
-                                    }
-                                }
-                            } else Modifier
-                        ),
+                        .background(placeholderColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     var loaded by remember(track.albumArtUri) { mutableStateOf(false) }

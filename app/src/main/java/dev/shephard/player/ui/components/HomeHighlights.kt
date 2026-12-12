@@ -3,7 +3,6 @@ package dev.shephard.player.ui.components
 import dev.shephard.player.ui.components.m3.m3CardPress
 import dev.shephard.player.ui.components.miuixWidgetClick
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -50,14 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -184,11 +177,7 @@ fun HomeYourMix(
                 .then(if (useMiuix) Modifier else Modifier.clickable(enabled = tracks.isNotEmpty()) { onRemix(tracks) })
             Box(shuffleModifier, contentAlignment = Alignment.Center) {
                 val shuffleTint = if (tracks.isNotEmpty()) Color.White else ink.copy(alpha = .45f)
-                if (useMiuix) {
-                    MiuixShuffleGlyph(color = shuffleTint, contentDescription = strings.shuffle, modifier = Modifier.size(36.dp))
-                } else {
-                    Icon(Icons.Filled.Shuffle, contentDescription = strings.shuffle, tint = shuffleTint, modifier = Modifier.size(36.dp))
-                }
+                Icon(Icons.Filled.Shuffle, contentDescription = strings.shuffle, tint = shuffleTint, modifier = Modifier.size(36.dp))
             }
         }
         when {
@@ -217,49 +206,6 @@ fun HomeYourMix(
         }
     }
 
-}
-
-@Composable
-private fun MiuixShuffleGlyph(color: Color, contentDescription: String, modifier: Modifier = Modifier) {
-    Canvas(modifier.semantics { this.contentDescription = contentDescription }) {
-        val strokeWidth = 3.dp.toPx()
-        val arrowLength = 6.dp.toPx()
-        val left = strokeWidth
-        val right = size.width - strokeWidth
-        val top = size.height * 0.27f
-        val bottom = size.height * 0.73f
-        val center = size.width * 0.5f
-        val crossGap = 2.dp.toPx()
-        val lineStyle = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        val upperPath = Path().apply {
-            moveTo(left, top)
-            lineTo(center - crossGap, top)
-            lineTo(center + crossGap, bottom)
-            lineTo(right, bottom)
-        }
-        val lowerPath = Path().apply {
-            moveTo(left, bottom)
-            lineTo(center - crossGap, bottom)
-            lineTo(center + crossGap, top)
-            lineTo(right, top)
-        }
-        drawPath(upperPath, color, style = lineStyle)
-        drawPath(lowerPath, color, style = lineStyle)
-
-        val bottomArrow = Path().apply {
-            moveTo(right - arrowLength, bottom - arrowLength)
-            lineTo(right, bottom)
-            lineTo(right - arrowLength, bottom + arrowLength)
-        }
-        val topArrow = Path().apply {
-            moveTo(right - arrowLength, top - arrowLength)
-            lineTo(right, top)
-            lineTo(right - arrowLength, top + arrowLength)
-        }
-        drawPath(bottomArrow, color, style = lineStyle)
-        drawPath(topArrow, color, style = lineStyle)
-    }
 }
 
 /** PixelPlayerOSS collage positions, using Lambda's artwork. */
@@ -309,7 +255,7 @@ private fun PixelMixCollage(
         // tiles can use the available height more aggressively than the portrait layout.
         val tileScale = if (compact) 1.25f else 1.10f
         val base = minOf((if (compact) 184.dp else 300.dp) * tileScale, h)
-        val configs = remember(pattern, base, h, useMiuix) { buildCollageConfigs(pattern, base, h, useMiuix) }
+        val configs = remember(pattern, base, h) { buildCollageConfigs(pattern, base, h) }
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(h * .6f)) {
                 configs.take(3).forEachIndexed { index, cfg ->
