@@ -157,7 +157,7 @@ private fun EasterEggCard(useMiuix: Boolean, onDismiss: () -> Unit) {
     val accent: Color
     val shape: RoundedCornerShape
     if (useMiuix) {
-        containerColor = MiuixAppTheme.colorScheme.surface
+        containerColor = MiuixAppTheme.colorScheme.surfaceVariant
         textColor = MiuixAppTheme.colorScheme.onSurface
         accent = MiuixAppTheme.colorScheme.primary
         shape = RoundedCornerShape(32.dp)

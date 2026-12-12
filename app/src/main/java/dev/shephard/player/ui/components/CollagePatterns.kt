@@ -33,23 +33,12 @@ enum class CollagePattern {
 @Stable
 data class Config(val size: Dp, val width: Dp, val height: Dp, val align: Alignment, val rot: Float, val shape: Shape, val offsetX: Dp, val offsetY: Dp)
 
-private object SimpleTriangleShape : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(Path().apply {
-            moveTo(size.width / 2f, 0f)
-            lineTo(size.width, size.height)
-            lineTo(0f, size.height)
-            close()
-        })
-}
-
 @Stable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun buildCollageConfigs(
     pattern: CollagePattern,
     min: Dp,
     boxMaxHeight: Dp,
-    useMiuix: Boolean = false,
 ): List<Config> {
     val configs = when (pattern) {
         CollagePattern.COSMIC_SWIRL -> cosmicSwirlConfigs(min, boxMaxHeight)
@@ -63,13 +52,8 @@ fun buildCollageConfigs(
         CollagePattern.PIXEL_COOKIE -> pixelCookieConfigs(min, boxMaxHeight)
         CollagePattern.HEART_GARDEN -> heartGardenConfigs(min, boxMaxHeight)
     }
-    if (!useMiuix) return configs
-
-    // Keep Miuix's collage geometry neutral: circles, rounded squares and triangles read as
-    // familiar shapes, while expressive Material-specific silhouettes (hearts, ghosts, clovers,
-    // fans and the like) are reserved for the Material 3 presentation.
-    val simpleShapes = listOf(CircleShape, RoundedCornerShape(18.dp), SimpleTriangleShape)
-    return configs.mapIndexed { index, config -> config.copy(shape = simpleShapes[index % simpleShapes.size]) }
+    // Both engines share the same complete pattern geometry: shapes, positions and rotation.
+    return configs
 }
 
 /**

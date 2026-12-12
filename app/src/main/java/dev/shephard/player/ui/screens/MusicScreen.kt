@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.MusicNote
 import dev.shephard.player.ui.miuix.Button
-import dev.shephard.player.ui.miuix.CircularProgressIndicator
 import dev.shephard.player.ui.miuix.ExperimentalMaterial3Api
 import dev.shephard.player.ui.miuix.HorizontalDivider
 import dev.shephard.player.ui.miuix.Icon
@@ -747,11 +746,21 @@ private fun PermissionRequest(onRequest: () -> Unit) {
 
 @Composable
 private fun LoadingState() {
-    Box(
+    val strings = LocalStrings.current
+    val refreshState = top.yukonga.miuix.kmp.basic.rememberPullToRefreshState()
+    top.yukonga.miuix.kmp.basic.PullToRefresh(
+        isRefreshing = true,
+        onRefresh = {},
         modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+        pullToRefreshState = refreshState,
+        refreshTexts = listOf(
+            strings.pullToRefresh,
+            strings.releaseToRefresh,
+            strings.refreshing,
+            strings.refreshComplete,
+        ),
     ) {
-        CircularProgressIndicator(color = MiuixAppTheme.colorScheme.primary)
+        Box(Modifier.fillMaxSize())
     }
 }
 

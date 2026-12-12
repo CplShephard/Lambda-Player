@@ -264,8 +264,10 @@ fun MiniPlayer(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    // Inset from the card edges so the bar is a little narrower than the pop-up.
-                    .padding(horizontal = 12.dp)
+                    // Give the seek bar the same short lower row as the M3 mini-player.
+                    .height(16.dp)
+                    // Keep the track inset from the card edge and slightly above its bottom.
+                    .padding(horizontal = 12.dp, bottom = 4.dp)
             )
         }
     }

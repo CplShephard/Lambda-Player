@@ -33,6 +33,7 @@ import dev.shephard.player.player.RepeatMode
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.components.QueueRemoveButton
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
@@ -144,11 +145,21 @@ fun QueueDrawer(playerViewModel: PlayerViewModel, useMiuix: Boolean, onDismiss: 
 @Composable
 private fun QueueDockButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
     selected: Boolean, accent: Color, foreground: Color, useMiuix: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(22.dp)).background(if (selected) accent.copy(alpha = .18f) else Color.Transparent)
-        .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val ink = if (!enabled) foreground.copy(alpha = .35f) else if (selected) accent else foreground
-        LibraryIcon(icon, label, useMiuix, ink)
-        LibraryText(label, useMiuix, color = ink)
+    if (!useMiuix) {
+        M3LibraryPill(
+            label = label,
+            selected = selected,
+            onClick = onClick,
+            enabled = enabled,
+            leadingIcon = icon,
+        )
+    } else {
+        Row(Modifier.clip(RoundedCornerShape(22.dp)).background(if (selected) accent.copy(alpha = .18f) else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val ink = if (!enabled) foreground.copy(alpha = .35f) else if (selected) accent else foreground
+            LibraryIcon(icon, label, true, ink)
+            LibraryText(label, true, color = ink)
+        }
     }
 }

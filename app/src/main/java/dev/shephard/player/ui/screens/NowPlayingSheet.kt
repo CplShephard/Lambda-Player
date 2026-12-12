@@ -19,7 +19,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -41,6 +40,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -53,7 +54,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -67,6 +67,7 @@ import dev.shephard.player.ui.miuix.ExperimentalMaterial3Api
 import dev.shephard.player.ui.miuix.Icon
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import dev.shephard.player.ui.components.MiuixDrawer
+import dev.shephard.player.ui.components.NowPlayingPageIndicator
 import dev.shephard.player.ui.components.MiuixDrawerDefaults
 import dev.shephard.player.ui.components.QueueRemoveButton
 import dev.shephard.player.ui.miuix.Text
@@ -91,7 +92,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -129,7 +129,6 @@ import org.json.JSONArray
 fun NowPlayingSheet(
 playerViewModel: PlayerViewModel = viewModel(),
 collapsedBounds: androidx.compose.ui.geometry.Rect? = null,
-onAlbumClick: (AudioTrack) -> Unit = {},
 onDismiss: () -> Unit
 ) {
     val state by playerViewModel.uiState.collectAsState()
@@ -145,12 +144,10 @@ onDismiss: () -> Unit
             ImagePersistence.isAnimatedCover(context, uri)
         } ?: false
     }
-    val carouselPrefs = remember(context) { PreferencesManager(context) }
-    val carouselStyle by carouselPrefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
-    var showLyrics by remember { mutableStateOf(false) }
+    val lyricsPagerState = rememberPagerState(pageCount = { 2 })
 
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 140.dp.toPx() }
@@ -203,18 +200,24 @@ onDismiss: () -> Unit
 
     // Same predictive back as the Miuix drawers (WindowBottomSheet): while the back gesture runs
     // the sheet follows it downwards, releasing slides it off screen, cancelling snaps it back.
-    PredictiveBackHandler(enabled = !showQueue && !showLyrics && !showPlaylists) { events ->
-        isBackGestureActive = true
-        try {
-            events.collect { event ->
-                dragOffset.snapTo(event.progress.coerceIn(0f, 1f) * screenHeightPx)
+    PredictiveBackHandler(enabled = !showQueue && !showPlaylists) { events ->
+        if (lyricsPagerState.currentPage == 1) {
+            // Back from lyrics returns to Now Playing instead of dismissing the player sheet.
+            events.collect { }
+            lyricsPagerState.animateScrollToPage(0)
+        } else {
+            isBackGestureActive = true
+            try {
+                events.collect { event ->
+                    dragOffset.snapTo(event.progress.coerceIn(0f, 1f) * screenHeightPx)
+                }
+                isBackGestureActive = false
+                dismissWithAnimation()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                isBackGestureActive = false
+                dragScope.launch { dragOffset.animateTo(0f, androidx.compose.animation.core.tween(150)) }
+                throw cancelled
             }
-            isBackGestureActive = false
-            dismissWithAnimation()
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            isBackGestureActive = false
-            dragScope.launch { dragOffset.animateTo(0f, androidx.compose.animation.core.tween(150)) }
-            throw cancelled
         }
     }
 
@@ -247,6 +250,7 @@ onDismiss: () -> Unit
     .background(MiuixAppTheme.colorScheme.background)
     .draggable(
     orientation = Orientation.Vertical,
+    enabled = lyricsPagerState.currentPage == 0,
     state = rememberDraggableState { delta ->
         val next = (dragOffset.value + delta).coerceAtLeast(0f)
         dragScope.launch { dragOffset.snapTo(next) }
@@ -295,25 +299,30 @@ onDismiss: () -> Unit
             track = track,
             navigationDirection = navigationDirection,
             pendingCarouselIndex = pendingCarouselIndex,
-            carouselStyle = carouselStyle,
-            onAlbumClick = onAlbumClick,
             strings = strings,
             onShowQueueChange = { showQueue = it },
             onShowPlaylistsChange = { showPlaylists = it },
         )
-        } else if (!showLyrics) {
-            Column(
-            modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            ) {
-
+        } else {
+            HorizontalPager(
+                state = lyricsPagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 0,
+            ) { page ->
+                Column(
+                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+                ) {
+                    NowPlayingPageIndicator(
+                        currentPage = lyricsPagerState.currentPage,
+                        nowPlayingLabel = strings.nowPlaying,
+                        lyricsLabel = strings.lyrics,
+                        onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
+                    )
+                    if (page == 0) {
                 Row(
                 modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, start = 20.dp, end = 20.dp)
-                .pointerInput(Unit) { detectHorizontalDragGestures { _, _ -> } },
+                .padding(top = 8.dp, start = 20.dp, end = 20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -337,17 +346,12 @@ onDismiss: () -> Unit
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                        val pageFraction = when (carouselStyle) {
-                            dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                            else -> 1f
-                        }
-                        val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
+                        val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
                         if (state.queue.isNotEmpty()) {
                             dev.shephard.player.ui.components.AlbumCarousel(
                             queue = state.queue, currentIndex = state.currentQueueIndex,
-                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying, carouselStyle = carouselStyle,
+                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
                             onSongSelected = playerViewModel::playQueueItemAbsolute,
-                            onAlbumClick = onAlbumClick,
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
@@ -433,8 +437,7 @@ onDismiss: () -> Unit
                 )
                 }
 
-                // M3 layout match: second row = addToPlaylist, queue, lyrics with shared background Card
-                val lyricsSheetScope = rememberCoroutineScope()
+                // M3 layout match: second row = addToPlaylist, queue, and like actions.
                 val trackId = track?.id ?: -1L
                 val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
 
@@ -457,13 +460,6 @@ onDismiss: () -> Unit
                         onClick = { showQueue = true },
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = strings.queue,
-                        tint = Color.White,
-                        iconSize = 28.dp
-                    )
-                        BouncyIconButton(
-                        onClick = { showLyrics = true },
-                        icon = Icons.Filled.Lyrics,
-                        contentDescription = strings.lyrics,
                         tint = Color.White,
                         iconSize = 28.dp
                     )
@@ -508,19 +504,19 @@ onDismiss: () -> Unit
                         }
                     }
                 }
-
+                    } else {
+                        FullScreenLyricsExperience(
+                            playerViewModel = playerViewModel,
+                            useMiuix = true,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
+                }
             }
         }
+
         if (showQueue) {
             QueueDrawer(playerViewModel = playerViewModel, useMiuix = true, onDismiss = { showQueue = false })
-        }
-
-        if (showLyrics && !isLandscape) {
-            FullScreenLyricsExperience(
-            playerViewModel = playerViewModel,
-            useMiuix = true,
-            onDismiss = { showLyrics = false },
-        )
         }
 
         if (showPlaylists) {
@@ -537,8 +533,6 @@ private fun MiuixLandscapeContent(
     track: AudioTrack?,
     navigationDirection: Int,
     pendingCarouselIndex: Int?,
-    carouselStyle: String,
-    onAlbumClick: (AudioTrack) -> Unit,
     strings: dev.shephard.player.ui.i18n.Strings,
     onShowQueueChange: (Boolean) -> Unit,
     onShowPlaylistsChange: (Boolean) -> Unit,
@@ -590,20 +584,14 @@ private fun MiuixLandscapeContent(
             }
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    val pageFraction = when (carouselStyle) {
-                        dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                        else -> 1f
-                    }
-                    val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
+                    val artHeight = minOf(maxWidth, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                     if (state.queue.isNotEmpty()) {
                         dev.shephard.player.ui.components.AlbumCarousel(
                             queue = state.queue,
                             currentIndex = state.currentQueueIndex,
                             requestedIndex = pendingCarouselIndex,
                             isPlaying = state.isPlaying,
-                            carouselStyle = carouselStyle,
                             onSongSelected = playerViewModel::playQueueItemAbsolute,
-                            onAlbumClick = onAlbumClick,
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,

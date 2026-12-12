@@ -3,7 +3,6 @@
 package dev.shephard.player.ui.components.m3
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -310,122 +309,122 @@ fun LineageGridMediaItem(
     modifier: Modifier = Modifier
 ) {
     val cardInteractions = remember { MutableInteractionSource() }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(8.dp)
-            .then(if (onClick != null) Modifier.m3CardPress(
-                shape = RoundedCornerShape(12.dp),
-                overlayColor = Color.White,
-                interactionSource = cardInteractions,
-                showOverlay = false,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            ) else Modifier),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Card(
+        modifier = modifier.fillMaxWidth().padding(8.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = m3ItemCardColors(),
     ) {
-        Card(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .padding(bottom = 8.dp)
-                .m3CardPressLayer(cardInteractions, RoundedCornerShape(8.dp), Color.White),
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
+                .then(if (onClick != null) Modifier.m3CardPress(
+                    shape = RoundedCornerShape(20.dp),
+                    overlayColor = Color.White,
+                    interactionSource = cardInteractions,
+                    showOverlay = false,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                ) else Modifier)
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center
+                    .aspectRatio(1f)
+                    .padding(bottom = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .m3CardPressLayer(cardInteractions, RoundedCornerShape(8.dp), Color.White),
+                contentAlignment = Alignment.Center,
             ) {
-                if (thumbnailModel != null) {
-                    AsyncImage(
-                        model = dev.shephard.player.ui.components.rememberStaticArtwork(thumbnailModel),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1f)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (placeholderIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (thumbnailModel != null) {
+                        AsyncImage(
+                            model = dev.shephard.player.ui.components.rememberStaticArtwork(thumbnailModel),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (placeholderIcon != null) {
+                                Icon(
+                                    imageVector = placeholderIcon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (trailingIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .then(if (onTrailingClick != null) Modifier.clickable(onClick = onTrailingClick) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(
-                                imageVector = placeholderIcon,
+                                imageVector = trailingIcon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(32.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
                 }
-                // 3-dot button overlay for grid view #6
-                if (trailingIcon != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.35f))
-                            .then(if (onTrailingClick != null) Modifier.clickable(onClick = onTrailingClick) else Modifier),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = trailingIcon,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (headline != null) {
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (subhead != null) {
+                        Text(
+                            text = subhead,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (supporting != null) {
+                        Text(
+                            text = supporting,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
             }
         }
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                if (headline != null) {
-                    Text(
-                        text = headline,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (subhead != null) {
-                    Text(
-                        text = subhead,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                if (supporting != null) {
-                    Text(
-                        text = supporting,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-            if (trailingIcon != null && onTrailingClick != null) {
-                // Also show as separate button below for accessibility if not overlay
-                // Overlay already handles, but keep for row layout
-            }
-        }
     }
+
 }
 
 @Composable

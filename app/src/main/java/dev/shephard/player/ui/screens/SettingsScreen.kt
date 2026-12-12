@@ -606,7 +606,6 @@ fun PlayerSettingsScreen(onBack: () -> Unit) {
     val playWith by prefs.playWithOthers.collectAsState(initial = false)
     val lyricsAutoSearch by prefs.lyricsAutoSearchMode.collectAsState(initial = LyricsAutoSearchMode.OFF)
     val volumeNormalization by prefs.volumeNormalization.collectAsState(initial = VolumeNormalization.NONE)
-    val carouselStyle by prefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
 
     SettingsPageScaffold(title = strings.playbackSettings, onBack = onBack) {
         SmallTitle(
@@ -614,7 +613,6 @@ fun PlayerSettingsScreen(onBack: () -> Unit) {
             insideMargin = PaddingValues(16.dp, 8.dp),
         )
         SectionCard(contentPadding = PaddingValues(0.dp)) {
-            val carouselModes = dev.shephard.player.player.CarouselStyle.visibleOptions
             val lyricsModes = LyricsAutoSearchMode.entries
             val normalizationModes = VolumeNormalization.entries
             if (isLandscape) {
@@ -626,12 +624,6 @@ fun PlayerSettingsScreen(onBack: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         MiuixSwitchRow(label = strings.playWithOthers, checked = playWith) { scope.launch { prefs.setPlayWithOthers(it) } }
                         Spacer(Modifier.height(8.dp))
-                        MiuixSpinnerRow(
-                            title = strings.carouselTitle, summary = strings.carouselDescription,
-                            items = listOf(strings.carouselNoPeek, strings.carouselOnePeek),
-                            selectedIndex = carouselModes.indexOf(carouselStyle).coerceAtLeast(0),
-                            onSelectedIndexChange = { idx -> carouselModes.getOrNull(idx)?.let { style -> scope.launch { prefs.setCarouselStyle(style) } } }
-                        )
                     }
                     Column(Modifier.weight(1f)) {
                         MiuixSpinnerRow(
@@ -657,13 +649,6 @@ fun PlayerSettingsScreen(onBack: () -> Unit) {
                 MiuixSwitchRow(label = strings.gapless, checked = gapless) { scope.launch { prefs.setGaplessEnabled(it) } }
                 Spacer(Modifier.height(8.dp))
                 MiuixSwitchRow(label = strings.playWithOthers, checked = playWith) { scope.launch { prefs.setPlayWithOthers(it) } }
-                Spacer(Modifier.height(8.dp))
-                MiuixSpinnerRow(
-                    title = strings.carouselTitle, summary = strings.carouselDescription,
-                    items = listOf(strings.carouselNoPeek, strings.carouselOnePeek),
-                    selectedIndex = carouselModes.indexOf(carouselStyle).coerceAtLeast(0),
-                    onSelectedIndexChange = { idx -> carouselModes.getOrNull(idx)?.let { style -> scope.launch { prefs.setCarouselStyle(style) } } }
-                )
                 Spacer(Modifier.height(8.dp))
                 MiuixSpinnerRow(
                     title = strings.lyricsAutoSearchTitle,
@@ -1060,27 +1045,29 @@ private fun SettingsNavigationCard(
 private fun TotalListeningTimeCard(playerViewModel: PlayerViewModel, onClick: () -> Unit) {
     val strings = LocalStrings.current
     val totalMs by playerViewModel.totalListeningMsLive.collectAsState()
-    Box(Modifier.fillMaxWidth().miuixWidgetClick(
-        pressScale = 0.94f,
-        maxTiltDegrees = 7f,
-        shape = RoundedCornerShape(20.dp),
-    ) { onClick() }) {
-        SectionCard {
-            Text(
-                text = strings.totalListeningTime,
-                style = MiuixAppTheme.typography.titleMedium,
-                color = MiuixAppTheme.colorScheme.onBackground
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = formatListeningTime(totalMs, strings),
-                style = MiuixAppTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MiuixAppTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    SectionCard(
+        // Apply the tilt/click modifier to the card surface itself so its fill bends with it.
+        modifier = Modifier.miuixWidgetClick(
+            pressScale = 0.94f,
+            maxTiltDegrees = 7f,
+            shape = RoundedCornerShape(20.dp),
+            onClick = onClick,
+        ),
+    ) {
+        Text(
+            text = strings.totalListeningTime,
+            style = MiuixAppTheme.typography.titleMedium,
+            color = MiuixAppTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = formatListeningTime(totalMs, strings),
+            style = MiuixAppTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MiuixAppTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

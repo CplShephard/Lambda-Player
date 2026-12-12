@@ -5,7 +5,6 @@ package dev.shephard.player.ui.screens.m3
 import dev.shephard.player.ui.components.m3.m3CardPress
 import dev.shephard.player.ui.components.m3.m3CardPressLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.BorderStroke
 
 import dev.shephard.player.ui.components.LocalBottomOverlayHeight
 import dev.shephard.player.ui.components.bottomOverlayContentPadding
@@ -50,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.shephard.player.ui.components.m3.M3SmallTopBar
 import dev.shephard.player.ui.components.m3.M3CoverEditor
 import dev.shephard.player.ui.components.m3.m3ItemCardColors
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.m3.rememberCoverPicker
 import androidx.compose.material.icons.Icons
@@ -90,10 +90,8 @@ import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.LayoutMode
 import dev.shephard.player.player.LibraryViewModel
 import dev.shephard.player.player.PreferencesManager
-import dev.shephard.player.ui.components.m3.BaseWidget
 import dev.shephard.player.ui.components.m3.LineageNoElements
 import dev.shephard.player.ui.components.m3.LineageSortingChip
-import dev.shephard.player.ui.components.m3.SegmentedColumn
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.screens.LocalPlaylist
 import dev.shephard.player.ui.screens.encodePlaylists
@@ -527,41 +525,41 @@ fun PlaylistScreenM3(
                 val closeThen = dev.shephard.player.ui.components.rememberCloseDrawerThen()
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     Text(pl.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                    SegmentedColumn {
-                        // Play and Remix actions remain available from the detail page.
-                        if (!pl.isSystem) {
-                            item {
-                                BaseWidget(icon = Icons.Filled.Edit, title = strings.editPlaylist, onClick = {
+                    if (!pl.isSystem) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            M3LibraryPill(
+                                label = strings.editPlaylist,
+                                selected = false,
+                                onClick = { closeThen { editPlaylistName = pl.name; editPlaylistIndex = menuIdx } },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = Icons.Filled.Edit,
+                            )
+                            M3LibraryPill(
+                                label = if (pl.favorite) strings.unfavoritePlaylist else strings.favoritePlaylist,
+                                selected = pl.favorite,
+                                onClick = {
                                     closeThen {
-                                        editPlaylistName = pl.name
-                                        editPlaylistIndex = menuIdx
-                                    }
-                                })
-                            }
-                            item {
-                                BaseWidget(
-                                    icon = if (pl.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                    title = if (pl.favorite) strings.unfavoritePlaylist else strings.favoritePlaylist,
-                                    onClick = {
-                                        closeThen {
-                                            val all = rawPlaylists.toMutableList()
-                                            val rawIdx = all.indexOfFirst {
-                                                it.name == pl.name && it.createdAt == pl.createdAt && it.isSystem == pl.isSystem
-                                            }
-                                            if (rawIdx >= 0) all[rawIdx] = all[rawIdx].copy(favorite = !pl.favorite)
-                                            writePlaylists(all)
+                                        val all = rawPlaylists.toMutableList()
+                                        val rawIdx = all.indexOfFirst {
+                                            it.name == pl.name && it.createdAt == pl.createdAt && it.isSystem == pl.isSystem
                                         }
-                                    },
-                                )
-                            }
-                            item {
-                                BaseWidget(icon = Icons.Filled.Delete, title = strings.delete, onClick = {
-                                    closeThen {
-                                        playlistToDelete = pl
-                                        showDeletePlaylistConfirm = true
+                                        if (rawIdx >= 0) all[rawIdx] = all[rawIdx].copy(favorite = !pl.favorite)
+                                        writePlaylists(all)
                                     }
-                                })
-                            }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = if (pl.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            )
+                            M3LibraryPill(
+                                label = strings.delete,
+                                selected = false,
+                                onClick = { closeThen { playlistToDelete = pl; showDeletePlaylistConfirm = true } },
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingIcon = Icons.Filled.Delete,
+                            )
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -587,7 +585,6 @@ private fun PlaylistRowM3(
             .padding(horizontal = 12.dp, vertical = 2.dp),
         shape = RoundedCornerShape(20.dp),
         colors = m3ItemCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
     ) {
         Row(
             modifier = Modifier
@@ -671,7 +668,6 @@ private fun PlaylistGridCardM3(
         modifier = Modifier.fillMaxWidth().padding(8.dp),
         shape = RoundedCornerShape(20.dp),
         colors = m3ItemCardColors(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
     ) {
         Column(
             modifier = Modifier
