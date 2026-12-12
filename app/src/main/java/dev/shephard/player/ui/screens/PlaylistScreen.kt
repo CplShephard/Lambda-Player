@@ -97,12 +97,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.ui.text.font.FontWeight
@@ -120,7 +123,6 @@ import dev.shephard.player.data.formattedDuration
 import dev.shephard.player.player.LayoutMode
 import dev.shephard.player.player.LibraryViewModel
 import dev.shephard.player.player.PreferencesManager
-import dev.shephard.player.ui.components.BouncyIconButton
 import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.glass.blurSurface
 import dev.shephard.player.ui.glass.blurSurfaceCompact
@@ -446,10 +448,6 @@ LaunchedEffect(playlists) {
         layout = playlistsLayout,
         likedIds = likedIds,
         onOpen = { openIdx -> onOpenPlaylistDetail(openIdx) },
-        onPlay = { pl ->
-            val plTracks = resolvePlaylistTracks(pl, tracks, likedIds)
-            if (plTracks.isNotEmpty()) onTrackClick(plTracks, 0, if (pl.isSystem) strings.likedSongs else pl.name)
-        },
         onMenu = { playlistMenuIndex = it },
         onCreate = { showCreate = true; newName = ""; newCoverUri = null }
     )
@@ -775,7 +773,6 @@ private fun PlaylistListView(
     layout: Int,
     likedIds: List<Long>,
     onOpen: (Int) -> Unit,
-    onPlay: (LocalPlaylist) -> Unit,
     onMenu: (Int) -> Unit,
     onCreate: () -> Unit
 ) {
@@ -898,7 +895,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistGridCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -930,7 +927,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -979,7 +976,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -1013,7 +1010,6 @@ private fun PlaylistListCard(
     transitionKey: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onPlay: () -> Unit
 ) {
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -1022,9 +1018,10 @@ private fun PlaylistListCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp), onLongClick = onLongClick) { onClick() }
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp), onLongClick = onLongClick, pressHoldDurationMs = 460) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .libraryItemOutline(true, RoundedCornerShape(20.dp))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1034,7 +1031,7 @@ private fun PlaylistListCard(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .coverTransitionSource(transitionKey) {
+                    .coverTransitionSource(transitionKey, cornerRadius = 10.dp) {
                         if (playlist.isSystem) {
                             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
                                 MiuixAppTheme.colorScheme.primary.copy(alpha = 0.8f),
@@ -1097,12 +1094,6 @@ private fun PlaylistListCard(
                     color = MiuixAppTheme.colorScheme.onSurfaceVariant
                 )
             }
-            BouncyIconButton(
-                onClick = onPlay,
-                icon = Icons.Filled.PlayArrow,
-                contentDescription = strings.play,
-                tint = MiuixAppTheme.colorScheme.primary
-            )
         }
     }
 }
@@ -1115,15 +1106,15 @@ private fun PlaylistGridCard(
     transitionKey: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
-    onPlay: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onLongClick = onLongClick) { onClick() }
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onLongClick = onLongClick, pressHoldDurationMs = 460) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+            .libraryItemOutline(true, cardShape)
             .padding(12.dp)
     ) {
         Box(
@@ -1132,7 +1123,7 @@ private fun PlaylistGridCard(
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                .coverTransitionSource(transitionKey) {
+                .coverTransitionSource(transitionKey, cornerRadius = 12.dp) {
                     if (playlist.isSystem) {
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(
                             MiuixAppTheme.colorScheme.primary.copy(alpha = 0.8f),
@@ -1178,23 +1169,6 @@ private fun PlaylistGridCard(
                     }
                 )
             }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp)
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(MiuixAppTheme.colorScheme.primary)
-                    .bounceClick { onPlay() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = strings.play,
-                    tint = MiuixAppTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
         }
         Spacer(Modifier.height(8.dp))
         Text(
@@ -1226,7 +1200,6 @@ internal fun PlaylistDetailView(
     onRemoveTrack: (Long) -> Unit,
     onTrackOptions: (AudioTrack) -> Unit,
     onAddTracks: () -> Unit,
-    onPickCover: () -> Unit = {},
     onReorder: (List<AudioTrack>) -> Unit = {},
     onChangeSort: (String) -> Unit = {},
     isHomeSimplified: Boolean = false,
@@ -1235,6 +1208,7 @@ internal fun PlaylistDetailView(
 ) {
     val topBarState = dev.shephard.player.ui.components.rememberCollapsingTopBarState()
     val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
+    val detailCoverCornerRadius = if (isAlbum) 24.dp else 18.dp
     val reorderItems = remember { mutableStateListOf<AudioTrack>() }
     var dragInfo by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var isReordering by remember { mutableStateOf(false) }
@@ -1294,7 +1268,12 @@ internal fun PlaylistDetailView(
         }
     }
 
-    val detailTitle = if (isAlbum) strings.albumDetail else if (playlist.isSystem) strings.likedSongs else playlist.name
+    val detailTitle = if (isAlbum) playlist.name else if (playlist.isSystem) strings.likedSongs else playlist.name
+    var detailCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var topBarBottom by remember { mutableStateOf(0f) }
+    val collapsedCoverFraction = detailCoverBounds?.let { bounds ->
+        ((topBarBottom - bounds.top) / bounds.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    } ?: 0f
 
     // Top-level submenu (like the settings submenus): the pager, dock and mini player stay
     // underneath by z-order, so no detail mini player is needed here.
@@ -1306,7 +1285,30 @@ internal fun PlaylistDetailView(
             topBar = {
                 Box(Modifier.fillMaxWidth()) {
                     dev.shephard.player.ui.components.SubmenuTopBar(
-                        title = detailTitle, onBack = onBack, state = topBarState, collapseFraction = detailCollapse
+                        title = detailTitle,
+                        onBack = onBack,
+                        state = topBarState,
+                        collapseFraction = detailCollapse,
+                        modifier = Modifier.onGloballyPositioned { topBarBottom = it.boundsInRoot().bottom },
+                        collapsedCoverFraction = collapsedCoverFraction,
+                        collapsedLeadingContent = {
+                            Box(
+                                Modifier.fillMaxSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                            ) {
+                                PlaylistCoverArt(
+                                    coverUri = playlist.coverUri,
+                                    tracks = displayTracks,
+                                    modifier = Modifier.fillMaxSize(),
+                                    placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
+                                    placeholderIconColor = MiuixAppTheme.colorScheme.primary,
+                                    fallback = {
+                                        Icon(Icons.Filled.LibraryMusic, null, tint = MiuixAppTheme.colorScheme.primary)
+                                    },
+                                )
+                            }
+                        },
                     )
                     val cs = MiuixAppTheme.colorScheme
                     Box(Modifier.align(Alignment.TopEnd).miuixHeaderSafeTop().padding(end = 8.dp).height(56.dp),
@@ -1324,7 +1326,9 @@ internal fun PlaylistDetailView(
         ) { innerPadding ->
         if (isLandscape) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding() + 8.dp),
+                modifier = Modifier.fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding() + 8.dp)
+                    .nestedScroll(topBarState.scrollBehavior.nestedScrollConnection),
                 verticalAlignment = Alignment.Top,
             ) {
                 PlaylistLandscapeHeader(
@@ -1334,7 +1338,7 @@ internal fun PlaylistDetailView(
                     isHomeSimplified = isHomeSimplified,
                     isAlbum = isAlbum,
                     coverTransitionKey = coverTransitionKey,
-                    onPickCover = onPickCover,
+                    onCoverBoundsChanged = { detailCoverBounds = it },
                     onPlayAll = onPlayAll,
                     onPlayRemix = onPlayRemix,
                     onAddTracks = onAddTracks,
@@ -1345,7 +1349,6 @@ internal fun PlaylistDetailView(
                     state = listState,
                     modifier = Modifier.weight(0.58f).fillMaxHeight()
                         .captureForTopBarBlur(topBarState)
-                        .nestedScroll(topBarState.scrollBehavior.nestedScrollConnection)
                         .overScrollVertical(),
                     contentPadding = PaddingValues(start = 8.dp, end = 12.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1415,10 +1418,10 @@ internal fun PlaylistDetailView(
                         .fillMaxWidth()
                         .padding(vertical = 8.dp)
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(detailCoverCornerRadius))
                         .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                        .coverTransitionTarget(coverTransitionKey)
-                        .then(if (!playlist.isSystem && !isHomeSimplified && !isAlbum) Modifier.clickable { onPickCover() } else Modifier),
+                        .onGloballyPositioned { detailCoverBounds = it.boundsInRoot() }
+                        .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
                     contentAlignment = Alignment.Center
                 ) {
                     if (playlist.isSystem) {
@@ -1445,19 +1448,6 @@ internal fun PlaylistDetailView(
                                 Icon(Icons.Filled.LibraryMusic, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                             }
                         )
-                        if (!playlist.isSystem && !isHomeSimplified && !isAlbum) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.Edit, null, tint = MiuixAppTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                        }
                     }
                 }
                 if (isAlbum) {
@@ -1601,7 +1591,7 @@ private fun PlaylistLandscapeHeader(
     isHomeSimplified: Boolean,
     isAlbum: Boolean,
     coverTransitionKey: String? = null,
-    onPickCover: () -> Unit,
+    onCoverBoundsChanged: (Rect) -> Unit = {},
     onPlayAll: () -> Unit,
     onPlayRemix: () -> Unit,
     onAddTracks: () -> Unit,
@@ -1609,6 +1599,7 @@ private fun PlaylistLandscapeHeader(
     modifier: Modifier = Modifier,
 ) {
     val editable = !playlist.isSystem && !isHomeSimplified && !isAlbum
+    val detailCoverCornerRadius = if (isAlbum) 24.dp else 18.dp
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -1621,10 +1612,10 @@ private fun PlaylistLandscapeHeader(
             modifier = Modifier
                 .fillMaxWidth(0.78f)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(detailCoverCornerRadius))
                 .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                .coverTransitionTarget(coverTransitionKey)
-                .then(if (editable) Modifier.clickable(onClick = onPickCover) else Modifier),
+                .onGloballyPositioned { onCoverBoundsChanged(it.boundsInRoot()) }
+                .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
             contentAlignment = Alignment.Center,
         ) {
             if (playlist.isSystem) {
@@ -1652,15 +1643,6 @@ private fun PlaylistLandscapeHeader(
                         Icon(Icons.Filled.LibraryMusic, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(44.dp))
                     },
                 )
-                if (editable) {
-                    Box(
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp)
-                            .clip(RoundedCornerShape(8.dp)).background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.7f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Edit, null, tint = MiuixAppTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-                    }
-                }
             }
         }
         Text(
@@ -1927,7 +1909,6 @@ fun PlaylistDetailScreen(
     var showDetailEdit by remember { mutableStateOf(false) }
     var showDetailDelete by remember { mutableStateOf(false) }
     var pickerSelected by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var showCoverPicker by remember { mutableStateOf(false) }
     var coverCropOutputUri by remember { mutableStateOf<Uri?>(null) }
 
     val coverCropLauncher = rememberLauncherForActivityResult(
@@ -2015,7 +1996,6 @@ fun PlaylistDetailScreen(
                 )
             } catch (_: SecurityException) { }
             launchCoverCrop(uri)
-            showCoverPicker = false
         }
     }
 
@@ -2061,10 +2041,6 @@ fun PlaylistDetailScreen(
         onAddTracks = {
             pickerSelected = pl.trackIds.toSet()
             showTrackPicker = true
-        },
-        onPickCover = {
-            showCoverPicker = true
-            coverPicker.launch(arrayOf("image/*", "video/mp4"))
         },
         onReorder = { newOrder ->
             val updated = pl.copy(trackIds = newOrder.map { it.id }, sortMode = "custom")
@@ -2172,18 +2148,19 @@ fun PlaylistDetailScreen(
                                 .background(pickerCard)
                                 .then(if (checked) Modifier.background(MiuixAppTheme.colorScheme.primary.copy(alpha = 0.10f)) else Modifier)
                                 .clickable { pickerSelected = if (checked) pickerSelected - t.id else pickerSelected + t.id }
-                                .padding(vertical = 8.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(vertical = 8.dp, horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { on -> pickerSelected = if (on) pickerSelected + t.id else pickerSelected - t.id }
-                            )
-                            Spacer(Modifier.width(8.dp))
+                            LibraryArtwork(t, miuix = true, modifier = Modifier.size(48.dp))
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(t.title, color = MiuixAppTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(t.artist, style = MiuixAppTheme.typography.bodySmall, color = MiuixAppTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on -> pickerSelected = if (on) pickerSelected + t.id else pickerSelected - t.id },
+                            )
                         }
                     }
                 }

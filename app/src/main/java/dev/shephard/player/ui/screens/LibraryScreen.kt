@@ -5,6 +5,7 @@
 package dev.shephard.player.ui.screens
 
 import dev.shephard.player.ui.components.m3.m3CardPress
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -193,7 +194,21 @@ fun LibraryScreen(
             exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut()
         ) {
             if (useMiuix) dev.shephard.player.ui.miuix.OutlinedTextField(songSearch, { songSearch = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isLandscape) 2.dp else 6.dp), singleLine = true, placeholder = { dev.shephard.player.ui.miuix.Text(strings.search) })
-            else OutlinedTextField(songSearch, { songSearch = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isLandscape) 2.dp else 6.dp), singleLine = true, label = { Text(strings.search) })
+            else OutlinedTextField(
+                value = songSearch,
+                onValueChange = { songSearch = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (isLandscape) 2.dp else 6.dp),
+                singleLine = true,
+                shape = RoundedCornerShape(20.dp),
+                placeholder = { Text(strings.search) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                ),
+            )
         }
         // Keep the tabs on a solid surface instead of the dark, blurred Library overlay.
         if (useMiuix) {
@@ -212,41 +227,16 @@ fun LibraryScreen(
                 )
             }
         } else {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = if (isLandscape) 3.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = if (isLandscape) 3.dp else 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 labels.forEach { (index, label) ->
-                    val selected = selectedTab == index
-                    val chipBackground by androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipBackground",
-                    )
-                    val chipText by androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipText",
-                    )
-                    val chipBorder by androidx.compose.animation.animateColorAsState(
-                        if (selected) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
-                        animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipBorder",
-                    )
-                    FilterChip(
-                        selected = selected,
+                    M3LibraryPill(
+                        label = label,
+                        selected = selectedTab == index,
                         onClick = { selectTab(index) },
-                        label = {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = chipBackground,
-                            selectedContainerColor = chipBackground,
-                            labelColor = chipText,
-                            selectedLabelColor = chipText,
-                        ),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, chipBorder),
                     )
                 }
             }

@@ -163,7 +163,7 @@ fun AlbumCarousel(
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClick = { onAlbumClick(track) },
                     )
-                    .then(if (canOpenAlbum) Modifier.coverTransitionSource(albumKey) {
+                    .then(if (canOpenAlbum) Modifier.coverTransitionSource(albumKey, cornerRadius = 24.dp) {
                         Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(placeholderColor), contentAlignment = Alignment.Center) {
                             val art = track.albumArtUri
                             if (art != null) {

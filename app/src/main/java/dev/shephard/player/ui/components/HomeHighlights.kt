@@ -277,7 +277,7 @@ fun HomeListeningTime(totalMs: Long, useMiuix: Boolean, onClick: () -> Unit, com
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(surface, accent.copy(alpha = .24f))))
             .then(if (useMiuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(26.dp), onClick = onClick)
-                else Modifier.m3CardPress(shape = RoundedCornerShape(26.dp), onClick = onClick))
+                else Modifier.m3CardPress(shape = RoundedCornerShape(26.dp), overlayColor = Color.White, pressScale = 0.97f, onClick = onClick))
             .padding(if (compact) 12.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -61,9 +61,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -91,8 +88,7 @@ fun M3MiniPlayer(
     onPreviousClick: () -> Unit = {},
     onSeekPreview: (Long) -> Unit = {},
     onSeekCommit: (Long) -> Unit = {},
-    modifier: Modifier = Modifier,
-    onBoundsChanged: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val track: AudioTrack = state.currentTrack ?: return
     val progress by progressFlow.collectAsState()
@@ -127,7 +123,7 @@ fun M3MiniPlayer(
             color = miniSurface,
             tonalElevation = 3.dp,
             shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth().onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) },
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column {
                 MiniPlayerM3Row(
@@ -195,10 +191,10 @@ private fun M3MiniWavyProgress(
         activeTrackColor = activeColor,
         inactiveTrackColor = trackColor,
         thumbColor = activeColor,
-        strokeWidth = 3.dp,
-        thumbRadius = 3.dp,
-        trackEdgePadding = 3.dp,
-        thumbLineHeightWhenInteracting = 16.dp,
+        strokeWidth = 4.dp,
+        thumbRadius = 6.dp,
+        trackEdgePadding = 6.dp,
+        thumbLineHeightWhenInteracting = 18.dp,
         semanticsLabel = LocalStrings.current.playbackPosition,
     )
 }

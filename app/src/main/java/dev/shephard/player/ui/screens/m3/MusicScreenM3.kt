@@ -5,6 +5,7 @@ package dev.shephard.player.ui.screens.m3
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,7 +267,8 @@ fun MusicScreenM3(
                                     Card(
                                         modifier = Modifier.fillMaxWidth().animateItem().padding(vertical = 2.dp),
                                         shape = RoundedCornerShape(20.dp),
-                                        colors = m3ItemCardColors()
+                                        colors = m3ItemCardColors(),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
                                     ) {
                                         LineageListItemWithThumbnail(
                                             headline = track.title,
@@ -294,7 +296,8 @@ fun MusicScreenM3(
                                             .fillMaxWidth().animateItem()
                                             .padding(horizontal = 12.dp, vertical = 2.dp),
                                         shape = RoundedCornerShape(20.dp),
-                                        colors = m3ItemCardColors()
+                                        colors = m3ItemCardColors(),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
                                     ) {
                                         LineageListItemWithThumbnail(
                                             headline = track.title,

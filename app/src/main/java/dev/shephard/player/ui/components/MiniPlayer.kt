@@ -38,9 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,8 +69,7 @@ fun MiniPlayer(
     onSeekCommit: (Long) -> Unit = {},
     /** Larger pop-up variant used inside playlist detail screens. */
     large: Boolean = false,
-    modifier: Modifier = Modifier,
-    onBoundsChanged: (Rect) -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val track = state.currentTrack ?: return
     val context = LocalContext.current
@@ -114,7 +110,6 @@ fun MiniPlayer(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
                 .clip(miniPlayerShape)
                 .then(
                     if (blurActive) {
@@ -147,8 +142,8 @@ fun MiniPlayer(
                     .padding(
                         start = if (large) 10.dp else 8.dp,
                         end = if (large) 10.dp else 8.dp,
-                        top = if (large) 12.dp else 8.dp,
-                        bottom = if (large) 16.dp else 12.dp
+                        top = if (large) 12.dp else 10.dp,
+                        bottom = 16.dp
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {

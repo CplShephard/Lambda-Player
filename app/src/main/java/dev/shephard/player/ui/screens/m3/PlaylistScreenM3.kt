@@ -5,6 +5,7 @@ package dev.shephard.player.ui.screens.m3
 import dev.shephard.player.ui.components.m3.m3CardPress
 import dev.shephard.player.ui.components.m3.m3CardPressLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
 
 import dev.shephard.player.ui.components.LocalBottomOverlayHeight
 import dev.shephard.player.ui.components.bottomOverlayContentPadding
@@ -17,12 +18,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import dev.shephard.player.ui.components.PlaylistCoverArt
 import android.content.Intent
@@ -61,7 +58,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pin
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material3.AlertDialog
@@ -106,7 +102,6 @@ import dev.shephard.player.ui.screens.parsePlaylists
 import dev.shephard.player.ui.screens.resolvePlaylistTracks
 import dev.shephard.player.ui.navigation.coverTransitionSource
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
-import dev.shephard.player.ui.navigation.playlistPlayTransitionKey
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -163,10 +158,6 @@ fun PlaylistScreenM3(
 
     var newCoverUri by remember { mutableStateOf<Uri?>(null) }
     var newCoverCropOutputUri by remember { mutableStateOf<Uri?>(null) }
-
-    fun playPlaylist(pl: LocalPlaylist, plTracks: List<AudioTrack>) {
-        if (plTracks.isNotEmpty()) onTrackClick(plTracks, 0, if (pl.isSystem) strings.likedSongs else pl.name)
-    }
 
     fun writePlaylists(all: List<LocalPlaylist>) {
         scope.launch { prefs.setPlaylistsJson(encodePlaylists(all)) }
@@ -467,10 +458,8 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
-                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
-                                                    onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
                                         }
@@ -493,10 +482,8 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
-                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
-                                                    onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
                                         }
@@ -516,10 +503,8 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
-                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
-                                                    onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
                                         }
@@ -542,7 +527,7 @@ fun PlaylistScreenM3(
                 Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     Text(pl.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                     SegmentedColumn {
-                        // Play / Remix live on the row itself (Play button) and the detail page.
+                        // Play and Remix actions remain available from the detail page.
                         if (!pl.isSystem) {
                             item {
                                 BaseWidget(icon = Icons.Filled.Edit, title = strings.editPlaylist, onClick = {
@@ -579,24 +564,23 @@ fun PlaylistScreenM3(
     }
 }
 
-/** Playlist row for the Material 3 list layout with a shared-transition Play action. */
+/** Playlist row for the Material 3 list layout. */
 @Composable
 private fun PlaylistRowM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
-    playTransitionKey: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    onPlay: () -> Unit,
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp),
         shape = RoundedCornerShape(20.dp),
-        colors = m3ItemCardColors()
+        colors = m3ItemCardColors(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
     ) {
         Row(
             modifier = Modifier
@@ -613,7 +597,7 @@ private fun PlaylistRowM3(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .coverTransitionSource(transitionKey) {
+                    .coverTransitionSource(transitionKey, cornerRadius = 8.dp) {
                         PlaylistCoverArt(
                             coverUri = playlist.coverUri,
                             tracks = plTracks,
@@ -651,152 +635,86 @@ private fun PlaylistRowM3(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            PlaylistPlayButtonM3(
-                key = playTransitionKey,
-                strings = strings,
-                enabled = plTracks.isNotEmpty(),
-                onClick = onPlay,
-            )
         }
     }
 }
 
 
-@Composable
-private fun PlaylistPlayButtonM3(
-    key: String,
-    strings: dev.shephard.player.ui.i18n.Strings,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val transitionSourceModifier = if (enabled) {
-        Modifier.coverTransitionSource(
-            key = key,
-            cornerRadius = 20.dp,
-            transitionContent = { progress ->
-                Box(Modifier.fillMaxSize().background(primary), contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = onPrimary,
-                        modifier = Modifier.size(22.dp).alpha(1f - progress),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(progress)
-                            .padding(horizontal = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(20.dp))
-                        Text(strings.play, style = MaterialTheme.typography.labelLarge, color = onPrimary, maxLines = 1)
-                    }
-                }
-            },
-        ) {
-            Box(Modifier.fillMaxSize().background(primary), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(22.dp))
-            }
-        }
-    } else Modifier
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(primary)
-            .then(transitionSourceModifier)
-            .clickable(
-                enabled = enabled,
-                onClickLabel = strings.play,
-                role = androidx.compose.ui.semantics.Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(22.dp))
-    }
-}
-
-/** Playlist tile for the Material 3 grid layout with cover and Play shared elements. */
+/** Playlist tile for the Material 3 grid layout. */
 @Composable
 private fun PlaylistGridCardM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
-    playTransitionKey: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
-    onPlay: () -> Unit,
 ) {
     val cardInteractions = remember { MutableInteractionSource() }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(8.dp)
-            .m3CardPress(
-                shape = RoundedCornerShape(12.dp),
-                overlayColor = Color.White,
-                interactionSource = cardInteractions,
-                showOverlay = false,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = m3ItemCardColors(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .m3CardPressLayer(cardInteractions, RoundedCornerShape(12.dp), Color.White)
+                .m3CardPress(
+                    shape = RoundedCornerShape(20.dp),
+                    overlayColor = Color.White,
+                    interactionSource = cardInteractions,
+                    showOverlay = false,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            PlaylistCoverArt(
-                coverUri = playlist.coverUri,
-                tracks = plTracks,
-                modifier = Modifier.fillMaxSize().coverTransitionSource(transitionKey) {
-                    PlaylistCoverArt(
-                        coverUri = playlist.coverUri,
-                        tracks = plTracks,
-                        modifier = Modifier.fillMaxSize(),
-                        placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
-                        placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        fallback = { Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp)) },
-                    )
-                },
-                placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
-                placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                fallback = {
-                    Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .m3CardPressLayer(cardInteractions, RoundedCornerShape(12.dp), Color.White),
+            ) {
+                PlaylistCoverArt(
+                    coverUri = playlist.coverUri,
+                    tracks = plTracks,
+                    modifier = Modifier.fillMaxSize().coverTransitionSource(transitionKey, cornerRadius = 12.dp) {
+                        PlaylistCoverArt(
+                            coverUri = playlist.coverUri,
+                            tracks = plTracks,
+                            modifier = Modifier.fillMaxSize(),
+                            placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                            placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fallback = { Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp)) },
+                        )
+                    },
+                    placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                    placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fallback = {
+                        Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = if (playlist.isSystem) strings.likedSongs else playlist.name,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
-            PlaylistPlayButtonM3(
-                key = playTransitionKey,
-                strings = strings,
-                enabled = plTracks.isNotEmpty(),
-                onClick = onPlay,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+            Text(
+                text = "${plTracks.size} ${strings.trackCount}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (playlist.isSystem) strings.likedSongs else playlist.name,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = "${plTracks.size} ${strings.trackCount}",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }

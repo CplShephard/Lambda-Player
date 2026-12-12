@@ -40,7 +40,6 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import kotlin.math.roundToInt
 
 internal fun playlistCoverTransitionKey(index: Int): String = "playlist:$index"
-internal fun playlistPlayTransitionKey(index: Int): String = "playlist-play:$index"
 
 internal fun albumCoverTransitionKey(albumId: Long, title: String, artist: String): String =
     if (albumId > 0L) "album:id:$albumId" else "album:name:${title.trim().lowercase()}|${artist.trim().lowercase()}"
@@ -328,6 +327,10 @@ private fun CoverTransitionOverlayItem(
     }
 }
 
-/** A route-level fade: entering and leaving pages both use the same depth-driven curve. */
-internal fun navCoverDetailFade(scope: NavTransitionScope): Float =
-    (1f - kotlin.math.abs(scope.relativeDepth)).coerceIn(0f, 1f)
+/** Keep detail content hidden while the shared cover travels, then reveal it in the last part of the route transition. */
+internal fun navCoverDetailFade(scope: NavTransitionScope): Float {
+    val transitionProgress = (1f - kotlin.math.abs(scope.relativeDepth)).coerceIn(0f, 1f)
+    val fadeStart = 0.74f
+    val reveal = ((transitionProgress - fadeStart) / (1f - fadeStart)).coerceIn(0f, 1f)
+    return androidx.compose.animation.core.FastOutSlowInEasing.transform(reveal)
+}

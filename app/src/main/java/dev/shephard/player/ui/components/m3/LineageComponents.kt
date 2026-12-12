@@ -3,6 +3,7 @@
 package dev.shephard.player.ui.components.m3
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -330,7 +331,8 @@ fun LineageGridMediaItem(
                 .padding(bottom = 8.dp)
                 .m3CardPressLayer(cardInteractions, RoundedCornerShape(8.dp), Color.White),
             shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)),
         ) {
             Box(
                 modifier = Modifier
