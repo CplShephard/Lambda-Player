@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOff
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -247,12 +246,11 @@ fun MusicScreenM3(
                                         subhead = track.artist,
                                         thumbnailModel = track.albumArtUri,
                                         placeholderIcon = Icons.Filled.MusicNote,
-                                        trailingIcon = Icons.Filled.MoreVert,
-                                        onTrailingClick = { selectedTrackForMenu = track },
                                         onClick = {
                                             val idx = tracks.indexOf(track)
                                             if (idx >= 0) onTrackClick(tracks, idx)
-                                        }
+                                        },
+                                        onLongClick = { selectedTrackForMenu = track }
                                     ) }
                                 }
                             }
@@ -276,9 +274,8 @@ fun MusicScreenM3(
                                             thumbnailModel = track.albumArtUri,
                                             placeholderIcon = Icons.Filled.MusicNote,
                                             trailingText = track.formattedDuration(),
-                                            trailingIcon = Icons.Filled.MoreVert,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onTrailingClick = { selectedTrackForMenu = track }
+                                            onLongClick = { selectedTrackForMenu = track }
                                         )
                                     }
                                 }
@@ -305,9 +302,8 @@ fun MusicScreenM3(
                                             thumbnailModel = track.albumArtUri,
                                             placeholderIcon = Icons.Filled.MusicNote,
                                             trailingText = track.formattedDuration(),
-                                            trailingIcon = Icons.Filled.MoreVert,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onTrailingClick = { selectedTrackForMenu = track }
+                                            onLongClick = { selectedTrackForMenu = track }
                                         )
                                     }
                                 }

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package dev.shephard.player.ui.components.m3
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
@@ -29,18 +31,30 @@ fun Modifier.m3CardPress(
     overlayColor: Color = MaterialTheme.colorScheme.onSurface,
     interactionSource: MutableInteractionSource? = null,
     showOverlay: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ): Modifier {
     val defaultInteractions = remember { MutableInteractionSource() }
     val interactions = interactionSource ?: defaultInteractions
-    return this
-        .clip(shape)
-        .clickable(
+    val pressModifier = if (onLongClick == null) {
+        Modifier.clickable(
             enabled = enabled,
             interactionSource = interactions,
             indication = ripple(color = overlayColor),
             onClick = onClick,
         )
+    } else {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            interactionSource = interactions,
+            indication = ripple(color = overlayColor),
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    }
+    return this
+        .clip(shape)
+        .then(pressModifier)
         .then(if (showOverlay) Modifier.m3CardPressLayer(interactions, shape, overlayColor, enabled) else Modifier)
 }
 

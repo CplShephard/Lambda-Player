@@ -1073,21 +1073,27 @@ private fun SettingsNavigationCard(
 private fun TotalListeningTimeCard(playerViewModel: PlayerViewModel, onClick: () -> Unit) {
     val strings = LocalStrings.current
     val totalMs by playerViewModel.totalListeningMsLive.collectAsState()
-    SectionCard(modifier = Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp)) { onClick() }) {
-        Text(
-            text = strings.totalListeningTime,
-            style = MiuixAppTheme.typography.titleMedium,
-            color = MiuixAppTheme.colorScheme.onBackground
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = formatListeningTime(totalMs, strings),
-            style = MiuixAppTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MiuixAppTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    Box(Modifier.fillMaxWidth().miuixWidgetClick(
+        pressScale = 0.94f,
+        maxTiltDegrees = 7f,
+        shape = RoundedCornerShape(20.dp),
+    ) { onClick() }) {
+        SectionCard {
+            Text(
+                text = strings.totalListeningTime,
+                style = MiuixAppTheme.typography.titleMedium,
+                color = MiuixAppTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = formatListeningTime(totalMs, strings),
+                style = MiuixAppTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MiuixAppTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

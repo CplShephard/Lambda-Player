@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material3.MaterialTheme
@@ -32,10 +31,8 @@ import dev.shephard.player.ui.navigation.albumCoverTransitionKey
 import dev.shephard.player.ui.navigation.coverTransitionSource
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.components.miuixWidgetClick
-import dev.shephard.player.ui.glass.GlassTint
 import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.glass.blurSurface
-import dev.shephard.player.ui.glass.blurSurfaceCompact
 import dev.shephard.player.ui.components.m3.m3CardPress
 import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.i18n.LocalStrings
@@ -65,23 +62,10 @@ internal fun LibraryHeaderButton(
     icon: ImageVector,
     description: String,
     color: Color,
-    filled: Boolean = false,
     onClick: () -> Unit,
 ) {
     val shape = CircleShape
     val buttonModifier = Modifier.size(44.dp).clip(shape)
-        .then(
-            when {
-                !filled -> Modifier
-                miuix && LocalBlurEnabled.current -> Modifier.blurSurfaceCompact(
-                    enabled = true,
-                    shape = shape,
-                    tint = GlassTint.SURFACE,
-                )
-                miuix -> Modifier.background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f), shape)
-                else -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
-            }
-        )
         .then(
             if (miuix) Modifier.miuixWidgetClick(shape = shape, maxTiltDegrees = 3f, onClick = onClick)
             else Modifier.clickable(onClick = onClick)
@@ -134,8 +118,10 @@ internal fun LibraryAlbumRow(name: String, tracks: List<AudioTrack>, miuix: Bool
     val glassEdge = if (miuix) Modifier.border(1.dp, MiuixAppTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape) else Modifier
     val coverTrack = tracks.firstOrNull()
     val coverKey = coverTrack?.let { albumCoverTransitionKey(it.albumId ?: 0L, name, it.artist) }
-    Row(Modifier.fillMaxWidth().clip(shape).then(cardSurface).then(glassEdge)
-        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onClick = onClick) else Modifier.m3CardPress(shape, onClick = onClick))
+    Row(Modifier.fillMaxWidth()
+        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onClick = onClick) else Modifier)
+        .clip(shape).then(cardSurface).then(glassEdge)
+        .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onClick = onClick))
         .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         LibraryArtwork(
             coverTrack,
@@ -162,8 +148,10 @@ internal fun LibraryAlbumTile(name: String, tracks: List<AudioTrack>, miuix: Boo
     val glassEdge = if (miuix) Modifier.border(1.dp, MiuixAppTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape) else Modifier
     val coverTrack = tracks.firstOrNull()
     val coverKey = coverTrack?.let { albumCoverTransitionKey(it.albumId ?: 0L, name, it.artist) }
-    Column(Modifier.fillMaxWidth().clip(shape).then(cardSurface).then(glassEdge)
-        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onClick = onClick) else Modifier.m3CardPress(shape, onClick = onClick)).padding(10.dp)) {
+    Column(Modifier.fillMaxWidth()
+        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onClick = onClick) else Modifier)
+        .clip(shape).then(cardSurface).then(glassEdge)
+        .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onClick = onClick)).padding(10.dp)) {
         LibraryArtwork(
             coverTrack,
             miuix,
@@ -185,22 +173,16 @@ internal fun LibrarySongRow(track: AudioTrack, miuix: Boolean, onClick: () -> Un
         Modifier.blurSurface(enabled = true, shape = shape)
     } else Modifier.background(bg, shape)
     val glassEdge = if (miuix) Modifier.border(1.dp, MiuixAppTheme.colorScheme.onSurface.copy(alpha = 0.08f), shape) else Modifier
-    Row(Modifier.fillMaxWidth().clip(shape).then(cardSurface).then(glassEdge)
-        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onLongClick = onMore, onClick = onClick) else Modifier.m3CardPress(shape, onClick = onClick))
+    Row(Modifier.fillMaxWidth()
+        .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onLongClick = onMore, onClick = onClick) else Modifier)
+        .clip(shape).then(cardSurface).then(glassEdge)
+        .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onLongClick = onMore, onClick = onClick))
         .padding(start = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         LibraryArtwork(track, miuix, Modifier.size(52.dp))
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             LibraryText(track.title, miuix, color = fg, bold = true)
             LibraryText(track.artist, miuix, color = fg.copy(alpha = .65f))
         }
-        LibraryHeaderButton(
-            miuix,
-            Icons.Default.MoreVert,
-            LocalStrings.current.libraryOptions,
-            fg,
-            filled = true,
-            onClick = onMore,
-        )
     }
 }
 

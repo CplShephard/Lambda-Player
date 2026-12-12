@@ -121,7 +121,6 @@ import dev.shephard.player.player.LayoutMode
 import dev.shephard.player.player.LibraryViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.ui.components.BouncyIconButton
-import dev.shephard.player.ui.glass.GlassTint
 import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.glass.blurSurface
 import dev.shephard.player.ui.glass.blurSurfaceCompact
@@ -899,7 +898,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistGridCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onMenu = { onMenu(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
                                     }
                                 }
                             }
@@ -931,7 +930,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onMenu = { onMenu(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
                                     }
                                 }
                             }
@@ -980,7 +979,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onMenu = { onMenu(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) }, onPlay = { onPlay(pl) })
                                     }
                                 }
                             }
@@ -1013,7 +1012,6 @@ private fun PlaylistListCard(
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
     onClick: () -> Unit,
-    onMenu: () -> Unit,
     onLongClick: () -> Unit,
     onPlay: () -> Unit
 ) {
@@ -1105,14 +1103,6 @@ private fun PlaylistListCard(
                 contentDescription = strings.play,
                 tint = MiuixAppTheme.colorScheme.primary
             )
-            BouncyIconButton(
-                onClick = onMenu,
-                icon = Icons.Filled.MoreVert,
-                contentDescription = strings.menu,
-                tint = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                backgroundColor = MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                glassTint = GlassTint.SURFACE,
-            )
         }
     }
 }
@@ -1124,7 +1114,6 @@ private fun PlaylistGridCard(
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
     onClick: () -> Unit,
-    onMenu: () -> Unit,
     onLongClick: () -> Unit,
     onPlay: () -> Unit
 ) {
@@ -1189,17 +1178,6 @@ private fun PlaylistGridCard(
                     }
                 )
             }
-            BouncyIconButton(
-                onClick = onMenu,
-                icon = Icons.Filled.MoreVert,
-                contentDescription = strings.menu,
-                tint = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                backgroundColor = MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                glassTint = GlassTint.SURFACE,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(4.dp)
-            )
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -1475,7 +1453,7 @@ internal fun PlaylistDetailView(
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Filled.Edit, null, tint = MiuixAppTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                             }
@@ -1832,14 +1810,6 @@ Modifier.background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
             )
         }
         Text(track.formattedDuration(), style = MiuixAppTheme.typography.labelSmall, color = MiuixAppTheme.colorScheme.onSurfaceVariant)
-        BouncyIconButton(
-            onClick = onMore,
-            icon = Icons.Filled.MoreVert,
-            contentDescription = LocalStrings.current.libraryOptions,
-            tint = MiuixAppTheme.colorScheme.onSurfaceVariant,
-            backgroundColor = MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-            glassTint = GlassTint.SURFACE,
-        )
     }
 }
 
@@ -1902,14 +1872,6 @@ val rowShape = RoundedCornerShape(20.dp)
             Text(track.title, color = MiuixAppTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = MiuixAppTheme.colorScheme.onSurfaceVariant, style = MiuixAppTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        BouncyIconButton(
-            onClick = onMore,
-            icon = Icons.Filled.MoreVert,
-            contentDescription = strings.libraryOptions,
-            tint = MiuixAppTheme.colorScheme.onSurfaceVariant,
-            backgroundColor = MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-            glassTint = GlassTint.SURFACE,
-        )
         Icon(
             imageVector = Icons.Filled.DragHandle,
             contentDescription = strings.reorder,

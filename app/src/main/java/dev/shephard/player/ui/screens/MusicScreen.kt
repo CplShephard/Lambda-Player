@@ -26,20 +26,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOff
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import dev.shephard.player.ui.miuix.Button
 import dev.shephard.player.ui.miuix.CircularProgressIndicator
 import dev.shephard.player.ui.miuix.ExperimentalMaterial3Api
 import dev.shephard.player.ui.miuix.HorizontalDivider
 import dev.shephard.player.ui.miuix.Icon
-import dev.shephard.player.ui.miuix.IconButton
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.components.MiuixDrawerActionHeader
@@ -208,7 +205,6 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { GridTrackCard(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track },
                                             onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
@@ -235,7 +231,6 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { TrackRow(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track },
                                             onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
@@ -263,7 +258,6 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { TrackRow(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track },
                                             onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
@@ -349,7 +343,6 @@ if (displayLayout == LayoutMode.GRID) {
 private fun GridTrackCard(
     track: AudioTrack,
     onClick: () -> Unit,
-    onMenuClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val liquidGlassOn = LocalBlurEnabled.current
@@ -411,15 +404,12 @@ private fun GridTrackCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onMenuClick, modifier = Modifier.size(32.dp).background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.72f), CircleShape)) {
-                Icon(Icons.Filled.MoreVert, null, tint = MiuixAppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            }
         }
     }
 }
 
 @Composable
-private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onMenuClick: () -> Unit, onLongClick: () -> Unit) {
+private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onLongClick: () -> Unit) {
     val liquidGlassOn = LocalBlurEnabled.current
     val rowShape = RoundedCornerShape(20.dp)
     Row(
@@ -486,10 +476,6 @@ private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onMenuClick: () -> 
             style = MiuixAppTheme.typography.labelMedium,
             color = MiuixAppTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onMenuClick, modifier = Modifier.size(36.dp).background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.72f), CircleShape)) {
-            Icon(Icons.Filled.MoreVert, null, tint = MiuixAppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
     }
 }
 

@@ -14,7 +14,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,15 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
@@ -38,6 +40,7 @@ import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
 import kotlin.math.roundToInt
 
 internal fun playlistCoverTransitionKey(index: Int): String = "playlist:$index"
+internal fun playlistPlayTransitionKey(index: Int): String = "playlist-play:$index"
 
 internal fun albumCoverTransitionKey(albumId: Long, title: String, artist: String): String =
     if (albumId > 0L) "album:id:$albumId" else "album:name:${title.trim().lowercase()}|${artist.trim().lowercase()}"
@@ -46,7 +49,13 @@ internal enum class CoverTransitionDirection { Opening, Returning }
 
 private data class CoverSource(
     val bounds: Rect,
-    val content: @Composable BoxScope.() -> Unit,
+    val cornerRadiusDp: Float,
+    val content: @Composable BoxScope.(Float) -> Unit,
+)
+
+private data class CoverTarget(
+    val bounds: Rect,
+    val cornerRadiusDp: Float,
 )
 
 internal data class ActiveCoverTransition(
@@ -55,51 +64,69 @@ internal data class ActiveCoverTransition(
     val direction: CoverTransitionDirection,
     val from: Rect,
     val to: Rect?,
+    val fromCornerRadiusDp: Float,
+    val toCornerRadiusDp: Float,
     val progress: Float,
-    val content: @Composable BoxScope.() -> Unit,
+    val content: @Composable BoxScope.(Float) -> Unit,
 )
 
 /**
- * Small app-level shared-cover coordinator. The pinned Miuix navigation artifact predates its
- * route-bound source API, so keep the actual cover in one window-space overlay while the detail
- * route fades in/out. The navigation entry itself still drives predictive-back progress.
+ * App-level shared-element coordinator. Multiple elements can participate in the same route
+ * transition (for example, a playlist cover and its Play button) without replacing each other.
  */
 @Stable
 internal class CoverTransitionCoordinator {
     private val sources = mutableStateMapOf<String, CoverSource>()
-    private val targets = mutableStateMapOf<String, Rect>()
-    var active: ActiveCoverTransition? by mutableStateOf(null)
-        private set
+    private val targets = mutableStateMapOf<String, CoverTarget>()
+    private val activeTransitions = mutableStateListOf<ActiveCoverTransition>()
+    private val openedKeys = mutableSetOf<String>()
+    val transitions: List<ActiveCoverTransition> get() = activeTransitions
     private var nextId by mutableIntStateOf(0)
 
-    fun registerSource(key: String, bounds: Rect, content: @Composable BoxScope.() -> Unit) {
+    fun registerSource(
+        key: String,
+        bounds: Rect,
+        cornerRadiusDp: Float,
+        content: @Composable BoxScope.(Float) -> Unit,
+    ) {
         // HorizontalPager keeps neighbouring pages composed for a smoother fling; clipped-away
         // covers must not replace the actually visible source for the same playlist/album key.
         if (bounds.width <= 0f || bounds.height <= 0f) return
-        sources[key] = CoverSource(bounds, content)
-        val current = active
-        if (current?.key == key && current.direction == CoverTransitionDirection.Returning) {
-            active = current.copy(to = bounds)
+        sources[key] = CoverSource(bounds, cornerRadiusDp, content)
+        val index = activeTransitions.indexOfFirst {
+            it.key == key && it.direction == CoverTransitionDirection.Returning
+        }
+        if (index >= 0) {
+            val current = activeTransitions[index]
+            activeTransitions[index] = current.copy(to = bounds, toCornerRadiusDp = cornerRadiusDp)
         }
     }
 
-    fun registerTarget(key: String, bounds: Rect) {
+    fun registerTarget(key: String, bounds: Rect, cornerRadiusDp: Float) {
         if (bounds.width <= 0f || bounds.height <= 0f) return
-        targets[key] = bounds
-        val current = active
-        if (current?.key == key && current.direction == CoverTransitionDirection.Opening) {
-            active = current.copy(to = bounds)
+        targets[key] = CoverTarget(bounds, cornerRadiusDp)
+        val index = activeTransitions.indexOfFirst {
+            it.key == key && it.direction == CoverTransitionDirection.Opening
+        }
+        if (index >= 0) {
+            val current = activeTransitions[index]
+            activeTransitions[index] = current.copy(to = bounds, toCornerRadiusDp = cornerRadiusDp)
         }
     }
 
     fun startOpening(key: String) {
         val source = sources[key] ?: return
-        active = ActiveCoverTransition(
+        openedKeys += key
+        val target = targets[key]
+        activeTransitions.removeAll { it.key == key }
+        activeTransitions += ActiveCoverTransition(
             key = key,
             id = ++nextId,
             direction = CoverTransitionDirection.Opening,
             from = source.bounds,
-            to = null,
+            to = target?.bounds,
+            fromCornerRadiusDp = source.cornerRadiusDp,
+            toCornerRadiusDp = target?.cornerRadiusDp ?: source.cornerRadiusDp,
             progress = 0f,
             content = source.content,
         )
@@ -108,44 +135,69 @@ internal class CoverTransitionCoordinator {
     fun startReturning(key: String, progress: Float) {
         val source = sources[key] ?: return
         val target = targets[key] ?: return
-        val current = active
-        if (current?.key == key && current.direction == CoverTransitionDirection.Returning) {
+        val index = activeTransitions.indexOfFirst {
+            it.key == key && it.direction == CoverTransitionDirection.Returning
+        }
+        if (index >= 0) {
             updateReturning(key, progress)
             return
         }
-        active = ActiveCoverTransition(
+        activeTransitions.removeAll { it.key == key }
+        activeTransitions += ActiveCoverTransition(
             key = key,
             id = ++nextId,
             direction = CoverTransitionDirection.Returning,
-            from = target,
+            from = target.bounds,
             to = source.bounds,
+            fromCornerRadiusDp = target.cornerRadiusDp,
+            toCornerRadiusDp = source.cornerRadiusDp,
             progress = progress.coerceIn(0f, 1f),
             content = source.content,
         )
     }
 
     fun updateReturning(key: String, progress: Float) {
-        val current = active ?: return
-        if (current.key != key || current.direction != CoverTransitionDirection.Returning) return
-        val latestSource = sources[key]?.bounds ?: current.to
-        active = current.copy(to = latestSource, progress = progress.coerceIn(0f, 1f))
+        val index = activeTransitions.indexOfFirst {
+            it.key == key && it.direction == CoverTransitionDirection.Returning
+        }
+        if (index < 0) return
+        val current = activeTransitions[index]
+        val latestSource = sources[key]
+        activeTransitions[index] = current.copy(
+            to = latestSource?.bounds ?: current.to,
+            toCornerRadiusDp = latestSource?.cornerRadiusDp ?: current.toCornerRadiusDp,
+            progress = progress.coerceIn(0f, 1f),
+        )
     }
 
     fun updateOpening(id: Int, progress: Float) {
-        val current = active ?: return
-        if (current.id != id || current.direction != CoverTransitionDirection.Opening) return
-        active = current.copy(progress = progress.coerceIn(0f, 1f))
+        val index = activeTransitions.indexOfFirst {
+            it.id == id && it.direction == CoverTransitionDirection.Opening
+        }
+        if (index < 0) return
+        activeTransitions[index] = activeTransitions[index].copy(progress = progress.coerceIn(0f, 1f))
     }
 
     fun finishOpening(id: Int) {
-        if (active?.id == id && active?.direction == CoverTransitionDirection.Opening) active = null
+        activeTransitions.removeAll {
+            it.id == id && it.direction == CoverTransitionDirection.Opening
+        }
     }
 
     fun finishReturning(key: String) {
-        if (active?.key == key && active?.direction == CoverTransitionDirection.Returning) active = null
+        activeTransitions.removeAll {
+            it.key == key && it.direction == CoverTransitionDirection.Returning
+        }
     }
 
-    fun isHidden(key: String): Boolean = active?.key == key
+    fun finishRoute(key: String) {
+        openedKeys.remove(key)
+        activeTransitions.removeAll { it.key == key }
+    }
+
+    fun hasOpened(key: String): Boolean = key in openedKeys
+
+    fun isHidden(key: String): Boolean = activeTransitions.any { it.key == key }
 }
 
 internal val LocalCoverTransitionCoordinator = compositionLocalOf<CoverTransitionCoordinator?> { null }
@@ -153,26 +205,42 @@ internal val LocalCoverTransitionCoordinator = compositionLocalOf<CoverTransitio
 @Composable
 internal fun Modifier.coverTransitionSource(
     key: String,
+    cornerRadius: Dp = 18.dp,
+    transitionContent: (@Composable BoxScope.(Float) -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ): Modifier {
     val coordinator = LocalCoverTransitionCoordinator.current ?: return this
+    val overlayContent: @Composable BoxScope.(Float) -> Unit = { progress ->
+        if (transitionContent != null) transitionContent.invoke(this, progress)
+        else content.invoke(this)
+    }
     return this
-        .onGloballyPositioned { coordinator.registerSource(key, it.boundsInWindow(clipBounds = true), content) }
+        .onGloballyPositioned {
+            coordinator.registerSource(
+                key = key,
+                bounds = it.boundsInWindow(clipBounds = true),
+                cornerRadiusDp = cornerRadius.value,
+                content = overlayContent,
+            )
+        }
         .graphicsLayer { alpha = if (coordinator.isHidden(key)) 0f else 1f }
 }
 
 @Composable
-internal fun Modifier.coverTransitionTarget(key: String?): Modifier {
+internal fun Modifier.coverTransitionTarget(key: String?, cornerRadius: Dp = 12.dp): Modifier {
     if (key == null) return this
     val coordinator = LocalCoverTransitionCoordinator.current ?: return this
     return this
-        .onGloballyPositioned { coordinator.registerTarget(key, it.boundsInWindow(clipBounds = true)) }
+        .onGloballyPositioned {
+            coordinator.registerTarget(key, it.boundsInWindow(clipBounds = true), cornerRadius.value)
+        }
         .graphicsLayer { alpha = if (coordinator.isHidden(key)) 0f else 1f }
 }
 
 @Composable
 internal fun ObserveCoverTransitionBack(key: String) {
     val coordinator = LocalCoverTransitionCoordinator.current ?: return
+    if (!coordinator.hasOpened(key)) return
     val scope = LocalNavTransitionScope.current
 
     LaunchedEffect(coordinator, scope, key) {
@@ -183,13 +251,13 @@ internal fun ObserveCoverTransitionBack(key: String) {
                 coordinator.startReturning(key, returnProgress)
             } else if (!running && depth >= -0.001f) {
                 // A predictive gesture was cancelled: the detail has returned to rest, so let its
-                // own cover show again instead of leaving a duplicate floating overlay behind.
+                // own shared element show again instead of leaving a duplicate floating overlay.
                 coordinator.finishReturning(key)
             }
         }
     }
     DisposableEffect(coordinator, key) {
-        onDispose { coordinator.finishReturning(key) }
+        onDispose { coordinator.finishRoute(key) }
     }
 }
 
@@ -199,52 +267,64 @@ internal fun CoverTransitionOverlay(
     modifier: Modifier = Modifier,
 ) {
     var rootOrigin by remember { mutableStateOf(Offset.Zero) }
-    val transition = coordinator.active
-    val opening = transition?.direction == CoverTransitionDirection.Opening
-    val openingTarget by animateFloatAsState(
-        targetValue = if (opening && transition?.to != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 360),
-        label = "sharedCoverOpen",
-    )
-
-    if (transition != null && opening) {
-        val transitionId = transition.id
-        LaunchedEffect(transitionId, transition.to) {
-            if (transition.to != null) {
-                delay(380L)
-                coordinator.finishOpening(transitionId)
-            } else {
-                delay(1400L)
-                coordinator.finishOpening(transitionId)
-            }
-        }
-        LaunchedEffect(transitionId, openingTarget) {
-            coordinator.updateOpening(transitionId, openingTarget)
-        }
-    }
+    val transitions = coordinator.transitions
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .onGloballyPositioned { rootOrigin = it.localToWindow(Offset.Zero) },
     ) {
-        val current = coordinator.active ?: return@Box
-        val target = current.to ?: current.from
-        val progress = if (current.direction == CoverTransitionDirection.Opening) current.progress else current.progress
-        val left = current.from.left + (target.left - current.from.left) * progress - rootOrigin.x
-        val top = current.from.top + (target.top - current.from.top) * progress - rootOrigin.y
-        val width = (current.from.width + (target.width - current.from.width) * progress).coerceAtLeast(1f)
-        val height = (current.from.height + (target.height - current.from.height) * progress).coerceAtLeast(1f)
-        val density = LocalDensity.current
-        val cornerRadius = (18f - 6f * progress).coerceAtLeast(8f)
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
-                .size(with(density) { width.toDp() }, with(density) { height.toDp() })
-                .clip(RoundedCornerShape(cornerRadius.dp)),
-        ) {
-            current.content.invoke(this)
+        transitions.forEach { current ->
+            key(current.id) {
+                CoverTransitionOverlayItem(coordinator, current, rootOrigin)
+            }
         }
+    }
+}
+
+@Composable
+private fun CoverTransitionOverlayItem(
+    coordinator: CoverTransitionCoordinator,
+    current: ActiveCoverTransition,
+    rootOrigin: Offset,
+) {
+    val opening = current.direction == CoverTransitionDirection.Opening
+    val openingProgress by animateFloatAsState(
+        targetValue = if (opening && current.to != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 360),
+        label = "sharedElementOpen-${current.id}",
+    )
+
+    if (opening) {
+        LaunchedEffect(current.id, current.to) {
+            delay(if (current.to != null) 380L else 1400L)
+            coordinator.finishOpening(current.id)
+        }
+        LaunchedEffect(current.id, openingProgress) {
+            coordinator.updateOpening(current.id, openingProgress)
+        }
+    }
+
+    val target = current.to ?: current.from
+    val progress = current.progress.coerceIn(0f, 1f)
+    val left = current.from.left + (target.left - current.from.left) * progress - rootOrigin.x
+    val top = current.from.top + (target.top - current.from.top) * progress - rootOrigin.y
+    val width = (current.from.width + (target.width - current.from.width) * progress).coerceAtLeast(1f)
+    val height = (current.from.height + (target.height - current.from.height) * progress).coerceAtLeast(1f)
+    val cornerRadius = (
+        current.fromCornerRadiusDp +
+            (current.toCornerRadiusDp - current.fromCornerRadiusDp) * progress
+        ).coerceAtLeast(0f)
+    val density = LocalDensity.current
+
+    val contentProgress = if (opening) progress else 1f - progress
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+            .size(with(density) { width.toDp() }, with(density) { height.toDp() })
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius.dp)),
+    ) {
+        current.content.invoke(this, contentProgress)
     }
 }
 

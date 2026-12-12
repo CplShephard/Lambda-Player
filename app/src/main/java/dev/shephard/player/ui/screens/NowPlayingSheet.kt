@@ -160,21 +160,13 @@ onDismiss: () -> Unit
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 140.dp.toPx() }
 
-    val dragOffsetScreenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val dragOffsetInitialHeight = with(density) { dragOffsetScreenHeight.dp.toPx() }
-    val dragOffset = remember { androidx.compose.animation.core.Animatable(dragOffsetInitialHeight) }
+    val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val enterProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val exitProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     val dragScope = rememberCoroutineScope()
 
     var hasEnteredRest by remember { mutableStateOf(false) }
-    val nowPlayingEnterSpring = androidx.compose.animation.core.spring<Float>(
-    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-    stiffness = 180f
-)
-    LaunchedEffect(Unit) {
-        hasEnteredRest = false
-        dragOffset.animateTo(0f, animationSpec = nowPlayingEnterSpring)
-        hasEnteredRest = true
-    }
+    var morphStarted by remember { mutableStateOf(false) }
 
     val artSlideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
     durationMillis = 260,
@@ -188,20 +180,34 @@ onDismiss: () -> Unit
     val configuration = LocalConfiguration.current
     var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
     val screenHeightPx = measuredHeightPx
+    LaunchedEffect(collapsedBounds) {
+        if (!morphStarted) {
+            morphStarted = true
+            enterProgress.snapTo(if (collapsedBounds != null) 0f else 0.88f)
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 460,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+            )
+            hasEnteredRest = true
+        }
+    }
     // True while a predictive back gesture drags the sheet (rounds the corners like a drag).
     var isBackGestureActive by remember { mutableStateOf(false) }
 
     val dismissWithAnimation: () -> Unit = {
         dragScope.launch {
             val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-            val duration = (remaining / screenHeightPx * 220).toLong().coerceIn(120L, 220L)
-            dragOffset.animateTo(
-            targetValue = screenHeightPx,
-            animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = duration.toInt(),
-            easing = androidx.compose.animation.core.FastOutLinearInEasing
-        )
-        )
+            val duration = (remaining / screenHeightPx * 320).toLong().coerceIn(180L, 320L)
+            exitProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = duration.toInt(),
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                ),
+            )
             onDismiss()
         }
     }
@@ -236,20 +242,46 @@ onDismiss: () -> Unit
 ),
     label = "sheetCornerRadius"
 )
-    val sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(sheetCornerRadius)
 
     Box(
     modifier = Modifier
     .fillMaxSize()
     .onSizeChanged { measuredHeightPx = it.height.toFloat() }
     .graphicsLayer {
-        val p = (dragOffset.value / screenHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        translationY = dragOffset.value.coerceAtLeast(0f)
-        alpha = (1f - p * .22f).coerceIn(0f, 1f)
-        shape = sheetShape
+        val enter = enterProgress.value.coerceIn(0f, 1f)
+        val exit = exitProgress.value.coerceIn(0f, 1f)
+        val source = collapsedBounds
+        val canMorph = source != null && size.width > 0f && size.height > 0f
+        val compactScaleX = if (canMorph) (source!!.width / size.width).coerceIn(0.05f, 1f) else 1f
+        val compactScaleY = if (canMorph) (source!!.height / size.height).coerceIn(0.05f, 1f) else 1f
+        val compactX = if (canMorph) source!!.left else 0f
+        val compactY = if (canMorph) source!!.top else screenHeightPx * 0.08f
+        val exitTargetY = if (canMorph) compactY else screenHeightPx
+        val enterX = compactX * (1f - enter)
+        val enterY = compactY * (1f - enter)
+        val exitX = compactX * exit
+        val exitY = dragOffset.value + (exitTargetY - dragOffset.value) * exit
+        translationX = if (exit > 0f) exitX else enterX
+        translationY = if (exit > 0f) exitY else enterY + dragOffset.value.coerceAtLeast(0f)
+        scaleX = if (exit > 0f) 1f + (compactScaleX - 1f) * exit else compactScaleX + (1f - compactScaleX) * enter
+        scaleY = if (exit > 0f) 1f + (compactScaleY - 1f) * exit else compactScaleY + (1f - compactScaleY) * enter
+        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        val corner = when {
+            exit > 0f -> (30f * exit).dp
+            !hasEnteredRest -> (30f * (1f - enter)).dp
+            else -> sheetCornerRadius
+        }
+        shape = RoundedCornerShape(corner)
         clip = true
+        alpha = if (exit > 0f) 1f - (exit * 0.08f) else enter
     }
-    .background(MiuixAppTheme.colorScheme.background)
+    .background(
+        androidx.compose.ui.graphics.lerp(
+            MiuixAppTheme.colorScheme.surfaceVariant,
+            MiuixAppTheme.colorScheme.background,
+            if (exitProgress.value > 0f) 1f - exitProgress.value else enterProgress.value,
+        ),
+    )
     .draggable(
     orientation = Orientation.Vertical,
     state = rememberDraggableState { delta ->
@@ -261,19 +293,7 @@ onDismiss: () -> Unit
     },
     onDragStopped = { velocity ->
         if (dragOffset.value > dismissThresholdPx || velocity > 2500f) {
-            dragScope.launch {
-                val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-                val duration = (remaining / screenHeightPx * 180).toLong().coerceIn(60L, 180L)
-                dragOffset.animateTo(
-                targetValue = screenHeightPx,
-                animationSpec = androidx.compose.animation.core.tween(
-                durationMillis = duration.toInt(),
-                easing = androidx.compose.animation.core.FastOutLinearInEasing
-            )
-            )
-
-                onDismiss()
-            }
+            dismissWithAnimation()
         } else {
             dragScope.launch {
                 dragOffset.animateTo(

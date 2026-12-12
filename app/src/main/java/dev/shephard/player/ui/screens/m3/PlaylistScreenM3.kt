@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import dev.shephard.player.ui.components.PlaylistCoverArt
 import android.content.Intent
@@ -59,7 +60,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
@@ -69,7 +69,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import androidx.compose.material3.OutlinedTextField
@@ -107,6 +106,7 @@ import dev.shephard.player.ui.screens.parsePlaylists
 import dev.shephard.player.ui.screens.resolvePlaylistTracks
 import dev.shephard.player.ui.navigation.coverTransitionSource
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
+import dev.shephard.player.ui.navigation.playlistPlayTransitionKey
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -467,8 +467,9 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
+                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
-                                                    onMore = { playlistMenuIndex = realIdx },
+                                                    onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
                                                     onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
@@ -492,8 +493,9 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
+                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
-                                                    onMore = { playlistMenuIndex = realIdx },
+                                                    onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
                                                     onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
@@ -514,8 +516,9 @@ fun PlaylistScreenM3(
                                                     plTracks = plTracks,
                                                     strings = strings,
                                                     transitionKey = playlistCoverTransitionKey(realIdx),
+                                                    playTransitionKey = playlistPlayTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
-                                                    onMore = { playlistMenuIndex = realIdx },
+                                                    onLongClick = if (pl.isSystem) null else ({ playlistMenuIndex = realIdx }),
                                                     onPlay = { playPlaylist(pl, plTracks) },
                                                 )
                                             }
@@ -576,15 +579,16 @@ fun PlaylistScreenM3(
     }
 }
 
-/** Playlist row for the Material 3 list layout: cover (or collage), name, count, Play and more. */
+/** Playlist row for the Material 3 list layout with a shared-transition Play action. */
 @Composable
 private fun PlaylistRowM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
+    playTransitionKey: String,
     onClick: () -> Unit,
-    onMore: () -> Unit,
+    onLongClick: (() -> Unit)?,
     onPlay: () -> Unit,
 ) {
     Card(
@@ -597,7 +601,11 @@ private fun PlaylistRowM3(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .m3CardPress(shape = RoundedCornerShape(20.dp), onClick = onClick)
+                .m3CardPress(
+                    shape = RoundedCornerShape(20.dp),
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -643,28 +651,86 @@ private fun PlaylistRowM3(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onPlay, enabled = plTracks.isNotEmpty()) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = strings.play, tint = MaterialTheme.colorScheme.primary)
-            }
-            // The menu only holds edit / pin / delete, none of which apply to system playlists.
-            if (!playlist.isSystem) {
-                IconButton(onClick = onMore) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = strings.menu, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            PlaylistPlayButtonM3(
+                key = playTransitionKey,
+                strings = strings,
+                enabled = plTracks.isNotEmpty(),
+                onClick = onPlay,
+            )
         }
     }
 }
 
-/** Playlist tile for the Material 3 grid layout: square cover (or collage) with Play and more overlays. */
+
+@Composable
+private fun PlaylistPlayButtonM3(
+    key: String,
+    strings: dev.shephard.player.ui.i18n.Strings,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val transitionSourceModifier = if (enabled) {
+        Modifier.coverTransitionSource(
+            key = key,
+            cornerRadius = 20.dp,
+            transitionContent = { progress ->
+                Box(Modifier.fillMaxSize().background(primary), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        tint = onPrimary,
+                        modifier = Modifier.size(22.dp).alpha(1f - progress),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(progress)
+                            .padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(20.dp))
+                        Text(strings.play, style = MaterialTheme.typography.labelLarge, color = onPrimary, maxLines = 1)
+                    }
+                }
+            },
+        ) {
+            Box(Modifier.fillMaxSize().background(primary), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(22.dp))
+            }
+        }
+    } else Modifier
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(primary)
+            .then(transitionSourceModifier)
+            .clickable(
+                enabled = enabled,
+                onClickLabel = strings.play,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = onPrimary, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Playlist tile for the Material 3 grid layout with cover and Play shared elements. */
 @Composable
 private fun PlaylistGridCardM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
     transitionKey: String,
+    playTransitionKey: String,
     onClick: () -> Unit,
-    onMore: () -> Unit,
+    onLongClick: (() -> Unit)?,
     onPlay: () -> Unit,
 ) {
     val cardInteractions = remember { MutableInteractionSource() }
@@ -672,8 +738,14 @@ private fun PlaylistGridCardM3(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .m3CardPress(shape = RoundedCornerShape(12.dp), overlayColor = Color.White,
-                interactionSource = cardInteractions, showOverlay = false, onClick = onClick),
+            .m3CardPress(
+                shape = RoundedCornerShape(12.dp),
+                overlayColor = Color.White,
+                interactionSource = cardInteractions,
+                showOverlay = false,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -701,32 +773,13 @@ private fun PlaylistGridCardM3(
                     Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
                 }
             )
-            if (!playlist.isSystem) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.35f))
-                        .clickable(onClick = onMore),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = strings.menu, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-                    .clickable(enabled = plTracks.isNotEmpty(), onClick = onPlay),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = strings.play, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
-            }
+            PlaylistPlayButtonM3(
+                key = playTransitionKey,
+                strings = strings,
+                enabled = plTracks.isNotEmpty(),
+                onClick = onPlay,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+            )
         }
         Spacer(Modifier.height(8.dp))
         Text(
