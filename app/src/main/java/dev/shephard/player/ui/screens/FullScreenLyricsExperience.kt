@@ -4,7 +4,10 @@
 
 package dev.shephard.player.ui.screens
 
-
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
@@ -99,6 +102,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -162,6 +166,17 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
 
+private fun Context.findLyricsActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        val next = current.baseContext
+        if (next === current) break
+        current = next
+    }
+    return current as? Activity
+}
+
 @Composable
 fun FullScreenLyricsExperience(
     playerViewModel: PlayerViewModel,
@@ -175,6 +190,16 @@ fun FullScreenLyricsExperience(
     val syncOffsetMs by playerViewModel.lyricsSyncOffsetMs.collectAsState()
     val isRemixed by playerViewModel.isRemixed.collectAsState()
     val context = LocalContext.current
+    val activity = remember(context) { context.findLyricsActivity() }
+    DisposableEffect(activity) {
+        val previousOrientation = activity?.requestedOrientation
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        onDispose {
+            if (activity != null && previousOrientation != null && !activity.isFinishing) {
+                activity.requestedOrientation = previousOrientation
+            }
+        }
+    }
     val preferences = remember(context) { PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
     val savedBlurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)

@@ -156,32 +156,45 @@ private fun ContentDrawScope.drawWobblingLyricGlyphs(
     jiggleY: Float,
     phaseSeed: Float,
 ) {
-    val sungCharacterPosition = karaokeLine?.let { sungCharacterPosition(it, positionMs) }
     val xAmplitudePx = 2.dp.toPx()
     val yAmplitudePx = 1.5.dp.toPx()
     val maxAxisScale = 0.70710678f
+    val offsets = graphemeRanges.indices.map { index ->
+        val phase = (index + phaseSeed) * 1.6180339f
+        val cosine = cos(phase.toDouble()).toFloat()
+        val sine = sin(phase.toDouble()).toFloat()
+        androidx.compose.ui.geometry.Offset(
+            x = (jiggleX * cosine + jiggleY * sine) * maxAxisScale * xAmplitudePx * progress,
+            y = (jiggleY * cosine - jiggleX * sine) * maxAxisScale * yAmplitudePx * progress,
+        )
+    }
 
+    // Paint every base glyph first, then paint the karaoke overlay in a second pass. Adjacent
+    // selection boxes can overlap by a pixel; drawing later base glyphs afterward could cover the
+    // already-highlighted edge of an earlier grapheme.
+    graphemeRanges.forEachIndexed { index, _ ->
+        val glyphBounds = graphemeBounds.getOrNull(index) ?: return@forEachIndexed
+        if (glyphBounds.width <= 0f || glyphBounds.height <= 0f) return@forEachIndexed
+        val offset = offsets[index]
+        withTransform({ translate(left = offset.x, top = offset.y) }) {
+            clipRect(glyphBounds.left, glyphBounds.top, glyphBounds.right, glyphBounds.bottom) {
+                drawText(layout, brush = SolidColor(baseColor))
+            }
+        }
+    }
+
+    val sungThrough = karaokeLine?.let { sungCharacterPosition(it, positionMs) } ?: return
     graphemeRanges.forEachIndexed { index, range ->
         val glyphBounds = graphemeBounds.getOrNull(index) ?: return@forEachIndexed
         if (glyphBounds.width <= 0f || glyphBounds.height <= 0f) return@forEachIndexed
 
         val start = range.first
+        if (sungThrough <= start) return@forEachIndexed
         val endExclusive = range.last + 1
-        val phase = (index + phaseSeed) * 1.6180339f
-        val cosine = cos(phase.toDouble()).toFloat()
-        val sine = sin(phase.toDouble()).toFloat()
-        val offsetX = (jiggleX * cosine + jiggleY * sine) * maxAxisScale * xAmplitudePx * progress
-        val offsetY = (jiggleY * cosine - jiggleX * sine) * maxAxisScale * yAmplitudePx * progress
+        val glyphProgress = ((sungThrough - start) / (endExclusive - start).toFloat()).coerceIn(0f, 1f)
+        val offset = offsets[index]
 
-        withTransform({ translate(left = offsetX, top = offsetY) }) {
-            clipRect(glyphBounds.left, glyphBounds.top, glyphBounds.right, glyphBounds.bottom) {
-                drawText(layout, brush = SolidColor(baseColor))
-            }
-
-            val sungThrough = sungCharacterPosition ?: return@withTransform
-            if (sungThrough <= start) return@withTransform
-
-            val glyphProgress = ((sungThrough - start) / (endExclusive - start).toFloat()).coerceIn(0f, 1f)
+        withTransform({ translate(left = offset.x, top = offset.y) }) {
             if (glyphProgress >= 1f) {
                 clipRect(glyphBounds.left, glyphBounds.top, glyphBounds.right, glyphBounds.bottom) {
                     drawText(layout, brush = SolidColor(karaokeColor))

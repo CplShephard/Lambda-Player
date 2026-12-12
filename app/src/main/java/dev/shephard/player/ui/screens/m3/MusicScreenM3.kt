@@ -403,6 +403,7 @@ internal fun M3EditTrackDialogLineage(
     var titleText by remember { mutableStateOf(existing?.title ?: track.title) }
     var artistText by remember { mutableStateOf(existing?.artist ?: track.artist) }
     var albumText by remember { mutableStateOf(existing?.album ?: track.album) }
+    var genreText by remember { mutableStateOf(existing?.genre ?: track.genre.orEmpty()) }
     var coverUri by remember { mutableStateOf<Uri?>(existing?.coverUri?.let { Uri.parse(it) }) }
     val pickCover = rememberCoverPicker { coverUri = it }
 
@@ -423,13 +424,21 @@ internal fun M3EditTrackDialogLineage(
                 OutlinedTextField(value = titleText, onValueChange = { titleText = it }, label = { Text(strings.title) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = artistText, onValueChange = { artistText = it }, label = { Text(strings.artist) }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = albumText, onValueChange = { albumText = it }, label = { Text(strings.album) }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = genreText, onValueChange = { genreText = it }, label = { Text(strings.genre) }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    libraryViewModel.saveTrackOverride(trackId = track.id, title = titleText, artist = artistText, album = albumText, coverUri = coverUri?.toString())
-                    val updatedTrack = track.copy(title = titleText.ifBlank { track.title }, artist = artistText.ifBlank { track.artist }, album = albumText.ifBlank { track.album }, albumArtUri = coverUri ?: libraryViewModel.getDefaultTrackArtwork(track.id) ?: track.albumArtUri)
+                    libraryViewModel.saveTrackOverride(
+                        trackId = track.id,
+                        title = titleText,
+                        artist = artistText,
+                        album = albumText,
+                        coverUri = coverUri?.toString(),
+                        genre = genreText.takeUnless { it == (existing?.genre ?: track.genre.orEmpty()) } ?: existing?.genre,
+                    )
+                    val updatedTrack = track.copy(title = titleText.ifBlank { track.title }, artist = artistText.ifBlank { track.artist }, album = albumText.ifBlank { track.album }, genre = genreText, albumArtUri = coverUri ?: libraryViewModel.getDefaultTrackArtwork(track.id) ?: track.albumArtUri)
                     playerViewModel.notifyTrackUpdated(updatedTrack)
                     onDismiss()
                 },

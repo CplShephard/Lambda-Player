@@ -1,45 +1,85 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package dev.shephard.player.ui.components
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.TiltFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 
+/** Miuix tilt feedback with a clipped white press layer and optional long-press action. */
 fun Modifier.miuixWidgetClick(
     enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") pressScale: Float = 0.94f,
     maxTiltDegrees: Float = 8f,
+    shape: Shape = RectangleShape,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val overlayAlpha by animateFloatAsState(
+        targetValue = if (enabled && pressed) 0.09f else 0f,
+        animationSpec = tween(if (pressed) 85 else 150),
+        label = "miuixWidgetPressedOverlay",
+    )
     val tiltFeedback = remember(maxTiltDegrees) { TiltFeedback(tiltAmount = maxTiltDegrees) }
+
+    val clickModifier = if (onLongClick == null) {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            enabled = enabled,
+            onClick = onClick,
+            onLongClick = onLongClick,
+        )
+    }
 
     this
         .pressable(
             interactionSource = interactionSource,
             indication = tiltFeedback,
             enabled = enabled,
-            delay = null
+            delay = null,
         )
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = enabled,
-            onClick = onClick
-        )
+        .then(clickModifier)
+        .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            onDrawWithContent {
+                drawContent()
+                if (overlayAlpha > 0f) {
+                    drawOutline(outline, Color.White.copy(alpha = overlayAlpha))
+                }
+            }
+        }
 }
 
 fun Modifier.miuixSinkClick(

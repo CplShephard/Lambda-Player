@@ -188,6 +188,7 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val title: String get() = texts.getValue("title")
     val artist: String get() = texts.getValue("artist")
     val album: String get() = texts.getValue("album")
+    val genre: String get() = texts.getValue("genre")
     val cover: String get() = texts.getValue("cover")
     val overwriteFile: String get() = texts.getValue("overwriteFile")
     val fileEdited: String get() = texts.getValue("fileEdited")
@@ -518,6 +519,7 @@ private fun createEN(): Strings = Strings(mapOf(
     "title" to "Title",
     "artist" to "Artist",
     "album" to "Album",
+    "genre" to "Genre",
     "cover" to "Cover",
     "overwriteFile" to "Overwrite existing file",
     "fileEdited" to "File edited successfully",
@@ -733,6 +735,7 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "Başlık",
     "artist" to "Sanatçı",
     "album" to "Albüm",
+    "genre" to "Tür",
     "cover" to "Kapak",
     "overwriteFile" to "Mevcut dosyanın üzerine yaz",
     "fileEdited" to "Dosya başarıyla düzenlendi",
@@ -943,6 +946,7 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "标题",
     "artist" to "艺术家",
     "album" to "专辑",
+    "genre" to "流派",
     "cover" to "封面",
     "overwriteFile" to "覆盖现有文件",
     "fileEdited" to "文件编辑成功",
@@ -1129,6 +1133,7 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "Título",
     "artist" to "Artista",
     "album" to "Álbum",
+    "genre" to "Género",
     "cover" to "Portada",
     "overwriteFile" to "Sobrescribir archivo existente",
     "fileEdited" to "Archivo editado con éxito",
@@ -1315,6 +1320,7 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "Название",
     "artist" to "Исполнитель",
     "album" to "Альбом",
+    "genre" to "Жанр",
     "cover" to "Обложка",
     "overwriteFile" to "Перезаписать существующий файл",
     "fileEdited" to "Файл успешно отредактирован",
@@ -1501,6 +1507,7 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "სახელი",
     "artist" to "შემსრულებელი",
     "album" to "ალბომი",
+    "genre" to "ჟანრი",
     "cover" to "ყდა",
     "overwriteFile" to "არსებული ფაილის ჩანაცვლება",
     "fileEdited" to "ფაილი წარმატებით შეიცვალა",
@@ -1687,6 +1694,7 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "title" to "العنوان",
     "artist" to "الفنان",
     "album" to "الألبوم",
+    "genre" to "النوع الموسيقي",
     "cover" to "الغلاف",
     "overwriteFile" to "الكتابة فوق الملف الموجود",
     "fileEdited" to "تم تحرير الملف بنجاح",

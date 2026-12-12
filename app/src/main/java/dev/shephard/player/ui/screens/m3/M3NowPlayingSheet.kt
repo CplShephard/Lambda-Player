@@ -790,7 +790,7 @@ strings: dev.shephard.player.ui.i18n.Strings
 
 
 private fun contrastColorFor(color: Color): Color =
-if (color.luminance() >= 0.56f) Color(0xFF17131A) else Color.White
+if (color.luminance() >= 0.21f) Color(0xFF17131A) else Color.White
 
 /** Easing Material 3 applies to predictive back progress (PredictiveBack.transform). */
 private val M3PredictiveBackEasing = androidx.compose.animation.core.CubicBezierEasing(0.1f, 0.1f, 0f, 1f)

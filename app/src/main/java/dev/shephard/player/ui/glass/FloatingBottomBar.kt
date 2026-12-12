@@ -304,8 +304,9 @@ fun <T> FloatingBottomBar(
     val tabsContent: @Composable RowScope.() -> Unit = {
         val scale = LocalFloatingBottomBarTabScale.current
         val contentColor = LocalFloatingBottomBarContentColor.current
+        val indicatorIndex = dampedDragAnimation.value.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
         items.forEachIndexed { index, item ->
-            val tabColor = if (index == currentIndex) colors.activeContentColor else contentColor
+            val tabColor = if (index == indicatorIndex) colors.activeContentColor else contentColor
             Column(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 76.dp)

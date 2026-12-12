@@ -31,6 +31,8 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.CarouselStyle
+import dev.shephard.player.ui.navigation.albumCoverTransitionKey
+import dev.shephard.player.ui.navigation.coverTransitionSource
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -151,14 +153,27 @@ fun AlbumCarousel(
         ) { index ->
             val track = queue[index]
             val isFocused = pagerState.currentPage == index
+            val canOpenAlbum = isFocused && ((track.albumId ?: 0L) > 0L || track.album.isNotBlank())
+            val albumKey = albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(24.dp))
                     .background(placeholderColor)
                     .clickable(
-                        enabled = isFocused && ((track.albumId ?: 0L) > 0L || track.album.isNotBlank()),
+                        enabled = canOpenAlbum,
                         interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClick = { onAlbumClick(track) },
-                    ), contentAlignment = Alignment.Center) {
+                    )
+                    .then(if (canOpenAlbum) Modifier.coverTransitionSource(albumKey) {
+                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).background(placeholderColor), contentAlignment = Alignment.Center) {
+                            val art = track.albumArtUri
+                            if (art != null) {
+                                AsyncImage(model = rememberStaticArtwork(art), contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Icon(Icons.Filled.MusicNote, contentDescription = null, tint = placeholderContentColor, modifier = Modifier.size(64.dp))
+                            }
+                        }
+                    } else Modifier), contentAlignment = Alignment.Center) {
                     var loaded by remember(track.albumArtUri) { mutableStateOf(false) }
                     if (!loaded) Icon(Icons.Filled.MusicNote, contentDescription = null, tint = placeholderContentColor, modifier = Modifier.size(64.dp))
                     AsyncImage(

@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -719,6 +720,7 @@ fun AboutSettingsScreen(onBack: () -> Unit) {
     val statusBarPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     val appBarHeight = 56.dp
     val headerTopPadding = statusBarPadding + appBarHeight + 40.dp
+    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
 
     val lazyListState = rememberLazyListState()
     // Same short scroll threshold as the other compact headers; the logo's
@@ -755,6 +757,78 @@ fun AboutSettingsScreen(onBack: () -> Unit) {
 
     val isDarkTheme = MiuixAppTheme.colorScheme.background.luminance() < 0.5f
     val aboutContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(
+                    top = statusBarPadding + appBarHeight + 8.dp,
+                    start = 24.dp,
+                    end = 24.dp,
+                    bottom = 16.dp,
+                ),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.9f).fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(88.dp).clip(RoundedCornerShape(30.dp))
+                            .comradeEasterEggTrigger { showComradeEasterEgg = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val bitmap = appIconBitmap
+                        if (bitmap != null) {
+                            Image(bitmap.asImageBitmap(), contentDescription = strings.appName,
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Image(painterResource(id = R.drawable.ic_launcher_preview), contentDescription = strings.appName,
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        }
+                    }
+                    Text(
+                        text = strings.appName,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 32.sp,
+                        color = MiuixAppTheme.colorScheme.onBackground,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        text = "${strings.version} $versionName",
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        color = MiuixAppTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1.1f).fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    SmallTitle(strings.aboutSectionTitle)
+                    MiuixNativeCard(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = strings.github,
+                            summary = "CplShephard",
+                            onClick = { uriHandler.openUri("https://github.com/CplShephard") },
+                        )
+                        ArrowPreference(
+                            title = strings.sourceCode,
+                            summary = "github.com/CplShephard/Lambda-Player",
+                            onClick = { uriHandler.openUri("https://github.com/CplShephard/Lambda-Player") },
+                        )
+                        ArrowPreference(
+                            title = strings.licensesTitle,
+                            summary = strings.licensesSummary,
+                            onClick = { showLicenses = true },
+                        )
+                    }
+                }
+            }
+        } else {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -881,6 +955,7 @@ fun AboutSettingsScreen(onBack: () -> Unit) {
                 }
             }
         }
+        }
 
         dev.shephard.player.ui.components.SubmenuTopBar(
             title = strings.aboutSectionTitle,
@@ -963,7 +1038,7 @@ private fun SettingsNavigationCard(
     onClick: () -> Unit
 ) {
     SectionCard(
-        modifier = Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f) { onClick() }
+        modifier = Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp)) { onClick() }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -997,7 +1072,7 @@ private fun SettingsNavigationCard(
 private fun TotalListeningTimeCard(playerViewModel: PlayerViewModel, onClick: () -> Unit) {
     val strings = LocalStrings.current
     val totalMs by playerViewModel.totalListeningMsLive.collectAsState()
-    SectionCard(modifier = Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f) { onClick() }) {
+    SectionCard(modifier = Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp)) { onClick() }) {
         Text(
             text = strings.totalListeningTime,
             style = MiuixAppTheme.typography.titleMedium,
@@ -1008,7 +1083,9 @@ private fun TotalListeningTimeCard(playerViewModel: PlayerViewModel, onClick: ()
             text = formatListeningTime(totalMs, strings),
             style = MiuixAppTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            color = MiuixAppTheme.colorScheme.primary
+            color = MiuixAppTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1051,18 +1128,18 @@ private fun formatListeningTime(
     ms: Long,
     strings: dev.shephard.player.ui.i18n.Strings
 ): String {
-    val totalSec = ms / 1000
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return if (h > 0) "%d%s %02d%s %02d%s".format(
-        h, strings.hourShort,
-        m, strings.minuteShort,
-        s, strings.secondShort
-    ) else "%d%s %02d%s".format(
-        m, strings.minuteShort,
-        s, strings.secondShort
-    )
+    val totalSec = ms.coerceAtLeast(0L) / 1000L
+    val hours = totalSec / 3600L
+    val minutes = (totalSec % 3600L) / 60L
+    val seconds = totalSec % 60L
+    return buildString {
+        if (hours > 0L) append(hours).append(strings.hourShort).append(' ')
+        append(if (hours > 0L) minutes else totalSec / 60L)
+            .append(strings.minuteShort)
+            .append(' ')
+            .append(seconds.toString().padStart(2, '0'))
+            .append(strings.secondShort)
+    }
 }
 
 @Composable

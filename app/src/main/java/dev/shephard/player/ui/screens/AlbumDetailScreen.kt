@@ -7,6 +7,7 @@ import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.LibraryViewModel
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.albumCoverTransitionKey
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -14,7 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 /** Read-only album route reuses the actual playlist-detail UI without persisting a playlist. */
 @Composable
 fun AlbumDetailScreen(albumId: Long, albumName: String, artist: String, useMiuix: Boolean,
-    player: PlayerViewModel, onBack: () -> Unit, library: LibraryViewModel = viewModel()) {
+    player: PlayerViewModel, onBack: () -> Unit, coverTransitionKey: String = albumCoverTransitionKey(albumId, albumName, artist),
+    library: LibraryViewModel = viewModel()) {
     val all by library.tracks.collectAsState()
     val strings = LocalStrings.current
     LaunchedEffect(library) { library.ensureTracksLoaded() }
@@ -36,11 +38,13 @@ fun AlbumDetailScreen(albumId: Long, albumName: String, artist: String, useMiuix
     val onTrack: (List<AudioTrack>, Int) -> Unit = { tracks, index -> player.setQueueAndPlay(tracks, index, albumName) }
     if (useMiuix) PlaylistDetailView(
         playlist = album, allTracks = all, plTracks = songs, strings = strings, onBack = onBack,
+        coverTransitionKey = coverTransitionKey,
         menuChoices = listOf(Triple(strings.play, false, playAll), Triple(strings.remix, false, remix)),
         onTrackClick = onTrack, onPlayAll = playAll, onPlayRemix = remix,
         onRemoveTrack = {}, onTrackOptions = { optionTrack = it }, onAddTracks = {}, isAlbum = true)
     else dev.shephard.player.ui.screens.m3.M3PlaylistDetail(
         playlist = album, allTracks = all, plTracks = songs, strings = strings, onBack = onBack,
+        coverTransitionKey = coverTransitionKey,
         onTrackClick = onTrack, onPlayAll = playAll, onPlayRemix = remix,
         onRemoveTrack = {}, onTrackOptions = { optionTrack = it }, isAlbum = true)
     optionTrack?.let { track ->

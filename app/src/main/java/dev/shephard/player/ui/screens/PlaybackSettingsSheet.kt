@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.shephard.player.player.PlayerViewModel
@@ -298,10 +299,10 @@ private fun SettingToggleRow(
 @Composable
 private fun ListeningStatsCard(totalListeningMs: Long) {
     val strings = LocalStrings.current
-    val totalSeconds = totalListeningMs / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
+    val totalSeconds = totalListeningMs.coerceAtLeast(0L) / 1000L
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
     val formatted = buildList {
         if (hours > 0) add("$hours${strings.hourShort}")
         if (minutes > 0 || hours > 0) add("$minutes${strings.minuteShort}")
@@ -335,6 +336,8 @@ private fun ListeningStatsCard(totalListeningMs: Long) {
             style = MiuixAppTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MiuixAppTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 12.dp)
         )
 

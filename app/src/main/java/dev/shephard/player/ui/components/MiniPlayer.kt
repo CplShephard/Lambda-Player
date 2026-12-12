@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,8 +55,6 @@ import dev.shephard.player.ui.glass.miuixBlurSurface
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults as MiuixProgressIndicatorDefaults
 import dev.shephard.player.ui.i18n.LocalStrings
 
 @Composable
@@ -66,6 +65,8 @@ fun MiniPlayer(
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onPreviousClick: () -> Unit = {},
+    onSeekPreview: (Long) -> Unit = {},
+    onSeekCommit: (Long) -> Unit = {},
     /** Larger pop-up variant used inside playlist detail screens. */
     large: Boolean = false,
     modifier: Modifier = Modifier
@@ -123,6 +124,15 @@ fun MiniPlayer(
                     } else {
                         Modifier.background(solidColor)
                     }
+                )
+                .then(
+                    if (liquidGlassEnabled && blurActive) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = miniPlayerShape,
+                        )
+                    } else Modifier
                 )
                 .bounceClick(pressScale = 0.97f) { onClick() }
         ) {
@@ -246,8 +256,11 @@ fun MiniPlayer(
 
             MiniPlayerProgressBar(
                 progressFlow = progressFlow,
+                isPlaying = state.isPlaying,
                 activeColor = progressActive,
                 inactiveColor = progressActive.copy(alpha = 0.25f),
+                onSeekPreview = onSeekPreview,
+                onSeekCommit = onSeekCommit,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -261,35 +274,32 @@ fun MiniPlayer(
 @Composable
 private fun MiniPlayerProgressBar(
     progressFlow: StateFlow<PlaybackProgress>,
+    isPlaying: Boolean,
     activeColor: Color,
     inactiveColor: Color,
+    onSeekPreview: (Long) -> Unit,
+    onSeekCommit: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val progress by progressFlow.collectAsState()
-    // Use smooth fraction like M3 for tick-free progress
-    var smooth by remember { mutableStateOf(0f) }
-    var lastPos by remember { mutableStateOf(0L) }
-    var lastTime by remember { mutableStateOf(0L) }
-    val dur = progress.durationMs.coerceAtLeast(1L)
-    LaunchedEffect(progress.positionMs, progress.durationMs) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        lastPos = progress.positionMs
-        lastTime = now
-        smooth = (progress.positionMs.toFloat() / dur).coerceIn(0f, 1f)
-        while (true) {
-            withFrameNanos { }
-            val elapsed = (android.os.SystemClock.elapsedRealtime() - lastTime).coerceAtLeast(0L)
-            val displayed = (lastPos + elapsed).coerceAtMost(progress.positionMs + 500L)
-            smooth = (displayed.toFloat() / dur).coerceIn(0f, 1f)
-        }
-    }
-    MiuixLinearProgressIndicator(
+    val smooth = rememberSmoothProgressFraction(
+        positionMs = progress.positionMs,
+        durationMs = progress.durationMs,
+        isPlaying = isPlaying,
+    )
+    val duration = progress.durationMs
+    MinimalSeekBar(
         progress = smooth,
+        onSeekPreview = { fraction ->
+            if (duration > 0L) onSeekPreview((fraction * duration).toLong())
+        },
+        onSeekFinished = { fraction ->
+            if (duration > 0L) onSeekCommit((fraction * duration).toLong())
+        },
         modifier = modifier,
-        height = 6.dp,
-        colors = MiuixProgressIndicatorDefaults.progressIndicatorColors(
-            foregroundColor = activeColor,
-            backgroundColor = inactiveColor,
-        )
+        trackHeight = 6.dp,
+        thumbRadius = 0.dp,
+        activeColor = activeColor,
+        inactiveColor = inactiveColor,
     )
 }

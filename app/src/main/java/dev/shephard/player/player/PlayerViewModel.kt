@@ -1208,18 +1208,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         val c = controller ?: return
-        val current = _uiState.value.queue
-        if (fromIndex == toIndex) return
-        if (fromIndex !in current.indices) return
-        val target = toIndex.coerceIn(0, current.size - 1)
+        val state = _uiState.value
+        val current = state.queue
+        if (fromIndex == toIndex || fromIndex !in current.indices) return
+        val target = toIndex.coerceIn(0, current.lastIndex)
         if (fromIndex == target) return
 
+        val oldCurrentIndex = c.currentMediaItemIndex.takeIf { it in current.indices }
+            ?: state.currentQueueIndex.coerceIn(0, current.lastIndex)
         val newOrder = current.toMutableList().apply {
             add(target, removeAt(fromIndex))
         }
+        val expectedCurrentIndex = when {
+            fromIndex == oldCurrentIndex -> target
+            fromIndex < oldCurrentIndex && target >= oldCurrentIndex -> oldCurrentIndex - 1
+            fromIndex > oldCurrentIndex && target <= oldCurrentIndex -> oldCurrentIndex + 1
+            else -> oldCurrentIndex
+        }.coerceIn(0, newOrder.lastIndex)
+
+        // Publish the new snapshot before moving Media3's item: the listener can report a
+        // transition during the move and must resolve its mediaId against the reordered list.
         queueTracks = newOrder
-        _uiState.value = _uiState.value.copy(queue = newOrder)
+        _uiState.value = state.copy(
+            queue = newOrder,
+            currentQueueIndex = expectedCurrentIndex,
+            currentTrack = newOrder.getOrNull(expectedCurrentIndex) ?: state.currentTrack,
+        )
         runCatching { c.moveMediaItem(fromIndex, target) }
+
+        // Moving an item before/after the playhead can adjust Media3's index without producing a
+        // track-transition callback. Keep queue UI/actions in sync even in that case.
+        val liveIndex = c.currentMediaItemIndex
+        val latest = _uiState.value
+        val currentTrack = newOrder.getOrNull(liveIndex)
+        if (liveIndex in newOrder.indices &&
+            (latest.currentQueueIndex != liveIndex || latest.currentTrack?.id != currentTrack?.id)
+        ) {
+            _uiState.value = latest.copy(
+                currentQueueIndex = liveIndex,
+                currentTrack = currentTrack ?: latest.currentTrack,
+            )
+        }
     }
 
     fun reorderQueue(newOrder: List<AudioTrack>) {

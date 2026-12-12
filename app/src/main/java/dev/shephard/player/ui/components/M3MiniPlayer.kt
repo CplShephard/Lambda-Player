@@ -47,9 +47,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +86,8 @@ fun M3MiniPlayer(
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onPreviousClick: () -> Unit = {},
+    onSeekPreview: (Long) -> Unit = {},
+    onSeekCommit: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val track: AudioTrack = state.currentTrack ?: return
@@ -137,6 +141,9 @@ fun M3MiniPlayer(
                     isPlaying = state.isPlaying,
                     activeColor = coverAccent,
                     trackColor = progressTrack,
+                    onSeekPreview = onSeekPreview,
+                    onSeekCommit = onSeekCommit,
+                    durationMs = progress.durationMs,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(16.dp)
@@ -147,10 +154,7 @@ fun M3MiniPlayer(
     }
 }
 
-/**
- * Wavy progress line from the M3 Now Playing sheet (LinearWavyProgressIndicator). Display only:
- * it does not take touches, so taps on it still open the player. The wave flows while playing.
- */
+/** Seekable version of the M3 Now Playing wavy slider used in the compact player. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun M3MiniWavyProgress(
@@ -158,29 +162,40 @@ private fun M3MiniWavyProgress(
     isPlaying: Boolean,
     activeColor: Color,
     trackColor: Color,
+    onSeekPreview: (Long) -> Unit,
+    onSeekCommit: (Long) -> Unit,
+    durationMs: Long,
     modifier: Modifier = Modifier,
 ) {
-    val waveAmplitude by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
-        label = "miniWavyAmplitude",
-    )
-    val strokePx = with(LocalDensity.current) { 3.dp.toPx() }
-    val stroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
-    LinearWavyProgressIndicator(
-        progress = { fraction },
+    var seekFraction by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Float?>(null) }
+    LaunchedEffect(fraction, durationMs) {
+        val held = seekFraction ?: return@LaunchedEffect
+        if (kotlin.math.abs(held - fraction) < 0.03f || kotlin.math.abs(held - fraction) > 0.1f) {
+            seekFraction = null
+        }
+    }
+    val displayFraction = seekFraction ?: fraction
+    dev.shephard.player.ui.components.m3.M3WavySlider(
+        value = { displayFraction },
+        onValueChange = { value ->
+            seekFraction = value
+            if (durationMs > 0L) onSeekPreview((value * durationMs).toLong())
+        },
+        onValueCommit = { value ->
+            seekFraction = value
+            if (durationMs > 0L) onSeekCommit((value * durationMs).toLong())
+        },
         modifier = modifier,
-        color = activeColor,
-        trackColor = trackColor,
-        stroke = stroke,
-        trackStroke = stroke,
-        gapSize = (12f * (1f + 0.1573f * waveAmplitude * waveAmplitude)).dp,
-        stopSize = 3.dp,
-        // Gentler wave: about 60% of the previous height.
-        amplitude = { p -> if (p > 0f) waveAmplitude * 0.6f else 0f },
-        wavelength = WavyProgressIndicatorDefaults.LinearDeterminateWavelength,
-        // Slightly slower than the default wave speed (was 1.0x wavelength).
-        waveSpeed = WavyProgressIndicatorDefaults.LinearDeterminateWavelength * 0.6f,
+        enabled = durationMs > 0L,
+        isPlaying = isPlaying,
+        activeTrackColor = activeColor,
+        inactiveTrackColor = trackColor,
+        thumbColor = activeColor,
+        strokeWidth = 3.dp,
+        thumbRadius = 3.dp,
+        trackEdgePadding = 3.dp,
+        thumbLineHeightWhenInteracting = 16.dp,
+        semanticsLabel = LocalStrings.current.playbackPosition,
     )
 }
 

@@ -422,6 +422,7 @@ fun AboutSettingsScreenM3(onBack: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val strings = LocalStrings.current
+    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
     var showLicenses by remember { mutableStateOf(false) }
     if (showLicenses) LicensesDialogM3(onDismiss = { showLicenses = false })
     var showComradeEasterEgg by remember { mutableStateOf(false) }
@@ -444,87 +445,183 @@ fun AboutSettingsScreenM3(onBack: () -> Unit) {
         }
     }
 
-            val m3TopBarState = rememberExpressiveTopBarState()
-            Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(m3TopBarState.connection),
-            containerColor = MaterialTheme.colorScheme.surface,
-            topBar = {
-                M3SmallTopBar(
-                    state = m3TopBarState,
-                    title = { Text(strings.aboutSectionTitle) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backContentDescription) } },
-                    colors = m3TopBarColors(),
+    val m3TopBarState = rememberExpressiveTopBarState()
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(m3TopBarState.connection),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            M3SmallTopBar(
+                state = m3TopBarState,
+                title = { Text(strings.aboutSectionTitle) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backContentDescription)
+                    }
+                },
+                colors = m3TopBarColors(),
+            )
+        },
+    ) { padding ->
+        val openGithub: () -> Unit = { uriHandler.openUri("https://github.com/CplShephard") }
+        val openSource: () -> Unit = { uriHandler.openUri("https://github.com/CplShephard/Lambda-Player") }
+        val openLicenses: () -> Unit = { showLicenses = true }
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AboutProjectIdentityM3(
+                    appIconBitmap = appIconBitmap,
+                    appName = strings.appName,
+                    versionText = "${strings.version} $versionName",
+                    onEasterEgg = { showComradeEasterEgg = true },
+                    landscape = true,
+                    modifier = Modifier.weight(0.9f).fillMaxHeight(),
                 )
-            },
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(16.dp))
-            // Hidden pop-up: tap the icon quickly several times (Chinese UI only).
-            Box(modifier = Modifier.size(88.dp).clip(RoundedCornerShape(16.dp)).comradeEasterEggTrigger { showComradeEasterEgg = true }, contentAlignment = Alignment.Center) {
-                val bitmap = appIconBitmap
-                if (bitmap != null) {
-                    Image(bitmap = bitmap.asImageBitmap(), contentDescription = strings.appName, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Image(painter = painterResource(id = R.drawable.ic_launcher_preview), contentDescription = strings.appName, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Column(
+                    modifier = Modifier.weight(1.1f).fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    AboutLinkCardsM3(
+                        strings = strings,
+                        onGithub = openGithub,
+                        onSource = openSource,
+                        onLicenses = openLicenses,
+                    )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(strings.appName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text("${strings.version} $versionName", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(28.dp))
-
-            LineageSectionHeader(title = strings.aboutSectionTitle, modifier = Modifier.fillMaxWidth())
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = m3ItemCardColors()
+        } else {
+            // Keep the existing portrait stack and scrolling behavior intact.
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LineageListItem(
-                    headline = strings.github,
-                    supporting = "CplShephard",
-                    leadingContent = { Icon(Icons.Filled.Code, null) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    onClick = { uriHandler.openUri("https://github.com/CplShephard") },
-                    modifier = Modifier.fillMaxWidth()
+                AboutProjectIdentityM3(
+                    appIconBitmap = appIconBitmap,
+                    appName = strings.appName,
+                    versionText = "${strings.version} $versionName",
+                    onEasterEgg = { showComradeEasterEgg = true },
+                    landscape = false,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = m3ItemCardColors()
-            ) {
-                LineageListItem(
-                    headline = strings.sourceCode,
-                    supporting = "github.com/CplShephard/Lambda-Player",
-                    leadingContent = { Icon(Icons.Filled.Info, null) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    onClick = { uriHandler.openUri("https://github.com/CplShephard/Lambda-Player") },
-                    modifier = Modifier.fillMaxWidth()
+                Spacer(Modifier.height(28.dp))
+                AboutLinkCardsM3(
+                    strings = strings,
+                    onGithub = openGithub,
+                    onSource = openSource,
+                    onLicenses = openLicenses,
                 )
-            }
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = m3ItemCardColors()
-            ) {
-                LineageListItem(
-                    headline = strings.licensesTitle,
-                    supporting = strings.licensesSummary,
-                    leadingContent = { Icon(Icons.Filled.Description, null) },
-                    onClick = { showLicenses = true },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
             }
         }
+    }
+}
+
+@Composable
+private fun AboutProjectIdentityM3(
+    appIconBitmap: android.graphics.Bitmap?,
+    appName: String,
+    versionText: String,
+    onEasterEgg: () -> Unit,
+    landscape: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = if (landscape) Arrangement.Center else Arrangement.Top,
+    ) {
+        if (!landscape) Spacer(Modifier.height(16.dp))
+        Box(
+            modifier = Modifier.size(88.dp).clip(RoundedCornerShape(16.dp)).comradeEasterEggTrigger(onEasterEgg),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (appIconBitmap != null) {
+                Image(
+                    bitmap = appIconBitmap.asImageBitmap(),
+                    contentDescription = appName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_preview),
+                    contentDescription = appName,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            appName,
+            style = if (landscape) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            versionText,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun AboutLinkCardsM3(
+    strings: dev.shephard.player.ui.i18n.Strings,
+    onGithub: () -> Unit,
+    onSource: () -> Unit,
+    onLicenses: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        LineageSectionHeader(title = strings.aboutSectionTitle, modifier = Modifier.fillMaxWidth())
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = m3ItemCardColors(),
+        ) {
+            LineageListItem(
+                headline = strings.github,
+                supporting = "CplShephard",
+                leadingContent = { Icon(Icons.Filled.Code, null) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = onGithub,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = m3ItemCardColors(),
+        ) {
+            LineageListItem(
+                headline = strings.sourceCode,
+                supporting = "github.com/CplShephard/Lambda-Player",
+                leadingContent = { Icon(Icons.Filled.Info, null) },
+                trailingContent = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = onSource,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = m3ItemCardColors(),
+        ) {
+            LineageListItem(
+                headline = strings.licensesTitle,
+                supporting = strings.licensesSummary,
+                leadingContent = { Icon(Icons.Filled.Description, null) },
+                onClick = onLicenses,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.animation.ExperimentalAnimationApi::class)

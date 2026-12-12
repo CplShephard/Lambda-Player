@@ -29,6 +29,7 @@ data class TrackOverride(
     val artist: String? = null,
     val album: String? = null,
     val coverUri: String? = null,
+    val genre: String? = null,
     val sourcePath: String? = null,
     val sourceDateAdded: Long? = null,
 )
@@ -146,12 +147,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         applyFilter()
     }
 
-    fun saveTrackOverride(trackId: Long, title: String, artist: String, album: String, coverUri: String?) {
+    fun saveTrackOverride(trackId: Long, title: String, artist: String, album: String, coverUri: String?, genre: String? = null) {
         viewModelScope.launch {
             try {
                 val source = rawTracks.firstOrNull { it.id == trackId }
                 prefs.updateTrackOverride(trackId, TrackOverride(
                     title, artist, album, coverUri,
+                    genre = genre,
                     sourcePath = source?.sourcePath,
                     sourceDateAdded = source?.dateAdded?.takeIf { it > 0L },
                 ))
@@ -190,7 +192,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 title = ov.title?.takeIf { it.isNotBlank() } ?: track.title,
                 artist = ov.artist?.takeIf { it.isNotBlank() } ?: track.artist,
                 album = ov.album?.takeIf { it.isNotBlank() } ?: track.album,
-                albumArtUri = ov.coverUri?.let { Uri.parse(it) } ?: track.albumArtUri
+                albumArtUri = ov.coverUri?.let { Uri.parse(it) } ?: track.albumArtUri,
+                genre = ov.genre ?: track.genre
             )
         }.sortedWith(trackTitleComparator(collator))
     }
@@ -239,6 +242,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         artist = v.optString("artist").takeIf { it.isNotEmpty() },
                         album = v.optString("album").takeIf { it.isNotEmpty() },
                         coverUri = v.optString("coverUri").takeIf { it.isNotEmpty() },
+                        genre = if (v.has("genre") && !v.isNull("genre")) v.optString("genre") else null,
                         sourcePath = v.optString("sourcePath").takeIf { it.isNotEmpty() },
                         sourceDateAdded = v.optLong("sourceDateAdded", 0L).takeIf { it > 0L }
                     )
@@ -255,6 +259,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 ov.artist?.let { v.put("artist", it) }
                 ov.album?.let { v.put("album", it) }
                 ov.coverUri?.let { v.put("coverUri", it) }
+                ov.genre?.let { v.put("genre", it) }
                 ov.sourcePath?.let { v.put("sourcePath", it) }
                 ov.sourceDateAdded?.let { v.put("sourceDateAdded", it) }
                 obj.put(key, v)
