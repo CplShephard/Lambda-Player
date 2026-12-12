@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.transition.NavTransitionScope
+import kotlin.math.roundToInt
 
 internal fun playlistCoverTransitionKey(index: Int): String = "playlist:$index"
 
@@ -242,7 +243,7 @@ internal fun CoverTransitionOverlay(
                 .size(with(density) { width.toDp() }, with(density) { height.toDp() })
                 .clip(RoundedCornerShape(cornerRadius.dp)),
         ) {
-            current.content()
+            current.content.invoke(this)
         }
     }
 }
