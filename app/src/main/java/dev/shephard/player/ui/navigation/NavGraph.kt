@@ -172,10 +172,9 @@ fun NavGraph(
     val interceptPredictiveBack = false
 
     val roundAllCorners = predictiveBackAnimation == PredictiveBackAnimation.AOSP ||
-        predictiveBackAnimation == PredictiveBackAnimation.SCALE ||
-        predictiveBackAnimation == PredictiveBackAnimation.CLASSIC
+        predictiveBackAnimation == PredictiveBackAnimation.SCALE
     val backdropColor = if (useMiuix) {
-        MiuixAppTheme.colorScheme.surfaceContainer
+        MiuixAppTheme.colorScheme.background
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }

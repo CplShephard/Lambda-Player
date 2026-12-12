@@ -266,7 +266,6 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val predictiveBackAosp: String get() = texts.getValue("predictiveBackAosp")
     val predictiveBackMiuix: String get() = texts.getValue("predictiveBackMiuix")
     val predictiveBackScale: String get() = texts.getValue("predictiveBackScale")
-    val predictiveBackClassic: String get() = texts.getValue("predictiveBackClassic")
     val lyricsAutoSearchTitle: String get() = texts.getValue("lyricsAutoSearchTitle")
     val lyricsAutoSearchDescription: String get() = texts.getValue("lyricsAutoSearchDescription")
     val lyricsAutoSearchOff: String get() = texts.getValue("lyricsAutoSearchOff")
@@ -407,7 +406,6 @@ private fun createEN(): Strings = Strings(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "Scale",
-    "predictiveBackClassic" to "Classic",
     "lyricsAutoSearchTitle" to "Automatic lyrics search",
     "lyricsAutoSearchDescription" to "Choose how lyrics are picked when a song starts.",
     "lyricsAutoSearchOff" to "Off",
@@ -830,7 +828,6 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "Ölçek",
-    "predictiveBackClassic" to "Klasik",
     "close" to "Kapat",
     "appearance" to "Görünüm",
 ))
@@ -1013,7 +1010,6 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "缩放",
-    "predictiveBackClassic" to "经典",
     "close" to "关闭",
     "appearance" to "外观",
     "actionFailed" to "操作无法完成",
@@ -1289,7 +1285,6 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "Escala",
-    "predictiveBackClassic" to "Clásico",
     "close" to "Cerrar",
     "appearance" to "Apariencia",
     "actionFailed" to "No se pudo completar la acción",
@@ -1565,7 +1560,6 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "Масштаб",
-    "predictiveBackClassic" to "Классика",
     "close" to "Закрыть",
     "appearance" to "Внешний вид",
     "actionFailed" to "Не удалось выполнить действие",
@@ -1841,7 +1835,6 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "მასშტაბი",
-    "predictiveBackClassic" to "კლასიკური",
     "close" to "დახურვა",
     "appearance" to "გარეგნობა",
     "actionFailed" to "მოქმედება ვერ შესრულდა",
@@ -2117,7 +2110,6 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "predictiveBackAosp" to "AOSP",
     "predictiveBackMiuix" to "MIUIX",
     "predictiveBackScale" to "تكبير",
-    "predictiveBackClassic" to "كلاسيكي",
     "close" to "إغلاق",
     "appearance" to "المظهر",
     "actionFailed" to "تعذّر إكمال الإجراء",

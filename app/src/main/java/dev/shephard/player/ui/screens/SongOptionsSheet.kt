@@ -35,7 +35,6 @@ import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.data.formattedDuration
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
-import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.MiuixDrawer
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
@@ -148,14 +147,37 @@ internal fun SongOptionsSheet(
                                 }
                             }
                         } else {
-                            actions.forEach { (label, icon, action) ->
-                                M3LibraryPill(
-                                    label = label,
-                                    selected = false,
-                                    onClick = action,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    leadingIcon = icon,
-                                )
+                            actions.chunked(2).forEach { row ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { (label, icon, action) ->
+                                        androidx.compose.material3.FilledTonalButton(
+                                            onClick = action,
+                                            modifier = Modifier.weight(1f).heightIn(min = 58.dp),
+                                            shape = RoundedCornerShape(15.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                LibraryIcon(icon, null, false, MaterialTheme.colorScheme.onSurface, Modifier.size(21.dp))
+                                                LibraryText(
+                                                    label,
+                                                    false,
+                                                    Modifier.weight(1f),
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }

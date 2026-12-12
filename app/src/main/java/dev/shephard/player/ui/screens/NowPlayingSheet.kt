@@ -304,213 +304,232 @@ onDismiss: () -> Unit
             onShowPlaylistsChange = { showPlaylists = it },
         )
         } else {
-            HorizontalPager(
-                state = lyricsPagerState,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 0,
-            ) { page ->
-                Column(
-                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                ) {
-                    NowPlayingPageIndicator(
-                        currentPage = lyricsPagerState.currentPage,
-                        nowPlayingLabel = strings.nowPlaying,
-                        lyricsLabel = strings.lyrics,
-                        onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
-                    )
+            Column(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            ) {
+                NowPlayingPageIndicator(
+                    currentPage = lyricsPagerState.currentPage,
+                    nowPlayingLabel = strings.nowPlaying,
+                    lyricsLabel = strings.lyrics,
+                    selectedColor = Color.White,
+                    unselectedColor = Color.Gray,
+                    onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
+                )
+                HorizontalPager(
+                    state = lyricsPagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    beyondViewportPageCount = 0,
+                ) { page ->
                     if (page == 0) {
-                Row(
-                modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, start = 20.dp, end = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.size(48.dp))
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                        text = strings.nowPlaying,
-                        style = MiuixAppTheme.typography.labelLarge,
-                        color = Color.White.copy(alpha = 0.9f)
-                    )
-                        if (state.currentPlaylistName != null) {
-                            Text(
-                            text = state.currentPlaylistName!!,
-                            style = MiuixAppTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.7f)
-                        )
-                        }
-                    }
-                    Box(modifier = Modifier.size(48.dp))
-                }
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 20.dp, end = 20.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(48.dp))
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = strings.nowPlaying,
+                                        style = MiuixAppTheme.typography.labelLarge,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                    )
+                                    state.currentPlaylistName?.let { playlistName ->
+                                        Text(
+                                            text = playlistName,
+                                            style = MiuixAppTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.7f),
+                                        )
+                                    }
+                                }
+                                Box(Modifier.size(48.dp))
+                            }
 
-                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                        val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
-                        if (state.queue.isNotEmpty()) {
-                            dev.shephard.player.ui.components.AlbumCarousel(
-                            queue = state.queue, currentIndex = state.currentQueueIndex,
-                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
-                            onSongSelected = playerViewModel::playQueueItemAbsolute,
-                            modifier = Modifier.fillMaxWidth().height(artHeight),
-                            placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
-                            placeholderContentColor = MiuixAppTheme.colorScheme.primary,
-                        )
-                        } else {
-                            Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(artHeight).clip(RoundedCornerShape(24.dp)).background(MiuixAppTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.MusicNote, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+                            Column(Modifier.padding(horizontal = 24.dp)) {
+                                BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                                    val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
+                                    if (state.queue.isNotEmpty()) {
+                                        dev.shephard.player.ui.components.AlbumCarousel(
+                                            queue = state.queue,
+                                            currentIndex = state.currentQueueIndex,
+                                            requestedIndex = pendingCarouselIndex,
+                                            isPlaying = state.isPlaying,
+                                            onSongSelected = playerViewModel::playQueueItemAbsolute,
+                                            modifier = Modifier.fillMaxWidth().height(artHeight),
+                                            placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
+                                            placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                                        )
+                                    } else {
+                                        Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
+                                            Box(
+                                                Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.MusicNote,
+                                                    null,
+                                                    tint = MiuixAppTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(64.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                androidx.compose.animation.AnimatedContent(
+                                    targetState = track,
+                                    transitionSpec = {
+                                        val forward = navigationDirection >= 0
+                                        (slideInHorizontally(artSlideSpec) { if (forward) it else -it } + fadeIn(artFadeSpec)) togetherWith
+                                            (slideOutHorizontally(artSlideSpec) { if (forward) -it else it } + fadeOut(artFadeSpec))
+                                    },
+                                    label = "nowPlayingMetadata",
+                                ) { current ->
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(top = 24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        if (current != null) {
+                                            Text(
+                                                current.title,
+                                                style = MiuixAppTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 24.dp),
+                                            )
+                                            Text(
+                                                current.artist,
+                                                style = MiuixAppTheme.typography.bodyMedium,
+                                                color = Color.White.copy(alpha = .7f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(horizontal = 24.dp),
+                                            )
+                                            if (current.album.isNotBlank()) {
+                                                Text(
+                                                    current.album,
+                                                    style = MiuixAppTheme.typography.bodyMedium,
+                                                    color = Color.White.copy(alpha = .55f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.padding(horizontal = 24.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.weight(1f))
+                            val trackId = track?.id ?: -1L
+                            val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    BouncyIconButton(
+                                        onClick = { showQueue = true },
+                                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = strings.queue,
+                                        tint = Color.White,
+                                        iconSize = 28.dp,
+                                    )
+                                    Box(
+                                        modifier = Modifier.size(48.dp).bounceClick {
+                                            if (trackId > 0) {
+                                                if (isLiked) showPlaylists = true else playerViewModel.addToLiked(trackId)
+                                            }
+                                        },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        androidx.compose.animation.AnimatedContent(
+                                            targetState = isLiked,
+                                            transitionSpec = {
+                                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                                                    androidx.compose.animation.scaleIn(
+                                                        initialScale = 0.45f,
+                                                        animationSpec = androidx.compose.animation.core.spring(
+                                                            dampingRatio = 0.55f,
+                                                            stiffness = 400f,
+                                                        ),
+                                                    )).togetherWith(
+                                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+                                                        androidx.compose.animation.scaleOut(targetScale = 1.35f),
+                                                )
+                                            },
+                                            label = "likeMorph",
+                                        ) { liked ->
+                                            Icon(
+                                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
+                                                contentDescription = if (liked) "Added" else "Add",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                    androidx.compose.animation.AnimatedContent(
-                    targetState = track,
-                    transitionSpec = {
-                        val forward = navigationDirection >= 0
-                        (slideInHorizontally(artSlideSpec) { if (forward) it else -it } + fadeIn(artFadeSpec)) togetherWith
-                        (slideOutHorizontally(artSlideSpec) { if (forward) -it else it } + fadeOut(artFadeSpec))
-                    },
-                    label = "nowPlayingMetadata",
-                    ) { current ->
-                        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (current != null) {
-                                Text(current.title, style = MiuixAppTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
-                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
-                                Text(current.artist, style = MiuixAppTheme.typography.bodyMedium, color = Color.White.copy(alpha = .7f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
-                                if (current.album.isNotBlank()) Text(current.album, style = MiuixAppTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = .55f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                SeekBarRow(playerViewModel = playerViewModel)
-
-                // M3 layout match: first row = prev/next, pause, shuffle, repeat (same as M3 first row)
-                Row(
-                modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, start = 20.dp, end = 20.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val isRemixed by playerViewModel.isRemixed.collectAsState()
-                    BouncyIconButton(
-                    onClick = { playerViewModel.remixQueue() },
-                    icon = Icons.Filled.Shuffle,
-                    contentDescription = strings.remix,
-                    tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
-                    iconSize = 28.dp
-                )
-                    BouncyIconButton(
-                    onClick = { playerViewModel.skipToPrevious() },
-                    painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
-                    contentDescription = strings.previous,
-                    tint = Color.White,
-                    iconSize = 36.dp
-                )
-
-                    MiuixPlayPauseButton(
-                    isPlaying = state.isPlaying,
-                    onClick = playerViewModel::togglePlayPause,
-                    playDescription = strings.play,
-                    pauseDescription = strings.pause,
-                    tint = Color.White,
-                )
-                    BouncyIconButton(
-                    onClick = { playerViewModel.skipToNext() },
-                    painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
-                    contentDescription = strings.next,
-                    tint = Color.White,
-                    iconSize = 36.dp
-                )
-                    BouncyIconButton(
-                    onClick = { playerViewModel.cycleRepeatMode() },
-                    icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    contentDescription = strings.repeat,
-                    tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
-                    iconSize = 28.dp
-                )
-                }
-
-                // M3 layout match: second row = addToPlaylist, queue, and like actions.
-                val trackId = track?.id ?: -1L
-                val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-
-                Box(
-                modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(top = 8.dp, bottom = 42.dp),
-                contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                    modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BouncyIconButton(
-                        onClick = { showQueue = true },
-                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                        contentDescription = strings.queue,
-                        tint = Color.White,
-                        iconSize = 28.dp
-                    )
-                        Box(
-                        modifier = Modifier
-                        .size(48.dp)
-                        .bounceClick {
-                            if (trackId > 0) {
-                                if (isLiked) {
-                                    showPlaylists = true
-                                } else {
-                                    playerViewModel.addToLiked(trackId)
-                                }
-                            }
-                        },
-                        contentAlignment = Alignment.Center
-                        ) {
-                            androidx.compose.animation.AnimatedContent(
-                            targetState = isLiked,
-                            transitionSpec = {
-                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
-                                androidx.compose.animation.scaleIn(
-                                initialScale = 0.45f,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                dampingRatio = 0.55f,
-                                stiffness = 400f
-                            )
-                            )).togetherWith(
-                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                                androidx.compose.animation.scaleOut(targetScale = 1.35f)
-                            )
-                            },
-                            label = "likeMorph"
-                            ) { liked ->
-                                Icon(
-                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
-                                contentDescription = if (liked) "Added" else "Add",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            }
-                        }
-                    }
-                }
                     } else {
                         FullScreenLyricsExperience(
                             playerViewModel = playerViewModel,
                             useMiuix = true,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+
+                SeekBarRow(playerViewModel = playerViewModel)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 20.dp, end = 20.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val isRemixed by playerViewModel.isRemixed.collectAsState()
+                    BouncyIconButton(
+                        onClick = { playerViewModel.remixQueue() },
+                        icon = Icons.Filled.Shuffle,
+                        contentDescription = strings.remix,
+                        tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
+                        iconSize = 28.dp,
+                    )
+                    BouncyIconButton(
+                        onClick = { playerViewModel.skipToPrevious() },
+                        painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
+                        contentDescription = strings.previous,
+                        tint = Color.White,
+                        iconSize = 36.dp,
+                    )
+                    MiuixPlayPauseButton(
+                        isPlaying = state.isPlaying,
+                        onClick = playerViewModel::togglePlayPause,
+                        playDescription = strings.play,
+                        pauseDescription = strings.pause,
+                        tint = Color.White,
+                    )
+                    BouncyIconButton(
+                        onClick = { playerViewModel.skipToNext() },
+                        painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
+                        contentDescription = strings.next,
+                        tint = Color.White,
+                        iconSize = 36.dp,
+                    )
+                    BouncyIconButton(
+                        onClick = { playerViewModel.cycleRepeatMode() },
+                        icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        contentDescription = strings.repeat,
+                        tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
+                        iconSize = 28.dp,
+                    )
                 }
             }
         }
@@ -941,10 +960,9 @@ private fun MiuixEmbeddedLyricsContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            color = primary,
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 2.dp,
+                        dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                            useMiuix = true,
+                            modifier = Modifier.size(72.dp),
                         )
                         if (state.lyricsAutoSearchLoading) {
                             Text(

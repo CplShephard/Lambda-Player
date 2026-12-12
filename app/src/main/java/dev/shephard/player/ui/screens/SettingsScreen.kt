@@ -523,7 +523,6 @@ fun ThemeSettingsScreen(onBack: () -> Unit) {
                 val predictiveBackOptions = listOf(
                     PredictiveBackAnimation.AOSP to strings.predictiveBackAosp,
                     PredictiveBackAnimation.MIUIX to strings.predictiveBackMiuix,
-                    PredictiveBackAnimation.CLASSIC to strings.predictiveBackClassic,
                     PredictiveBackAnimation.SCALE to strings.predictiveBackScale,
                 )
                 val predictiveBackIndex = predictiveBackOptions.indexOfFirst { it.first == predictiveBack }.coerceAtLeast(0)
@@ -1046,13 +1045,7 @@ private fun TotalListeningTimeCard(playerViewModel: PlayerViewModel, onClick: ()
     val strings = LocalStrings.current
     val totalMs by playerViewModel.totalListeningMsLive.collectAsState()
     SectionCard(
-        // Apply the tilt/click modifier to the card surface itself so its fill bends with it.
-        modifier = Modifier.miuixWidgetClick(
-            pressScale = 0.94f,
-            maxTiltDegrees = 7f,
-            shape = RoundedCornerShape(20.dp),
-            onClick = onClick,
-        ),
+        modifier = Modifier.clickable(onClick = onClick),
     ) {
         Text(
             text = strings.totalListeningTime,

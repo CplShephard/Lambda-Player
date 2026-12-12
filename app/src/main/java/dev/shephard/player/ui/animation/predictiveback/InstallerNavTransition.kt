@@ -11,5 +11,4 @@ fun installerNavTransition(animation: PredictiveBackAnimation, exitDirection: Pr
     PredictiveBackAnimation.MIUIX -> NavTransitions.MiuixDefault
     PredictiveBackAnimation.AOSP -> AospNavTransition
     PredictiveBackAnimation.SCALE -> scaleNavTransition(exitDirection)
-    PredictiveBackAnimation.CLASSIC -> ClassicNavTransition
 }

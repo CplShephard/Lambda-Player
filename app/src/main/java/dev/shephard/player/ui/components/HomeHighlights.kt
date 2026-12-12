@@ -187,10 +187,9 @@ fun HomeYourMix(
                         .clip(RoundedCornerShape(24.dp)).background(surface),
                     contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        color = accent,
-                        modifier = Modifier.size(28.dp),
-                        strokeWidth = 3.dp
+                    RefreshLoadingIndicator(
+                        useMiuix = useMiuix,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
