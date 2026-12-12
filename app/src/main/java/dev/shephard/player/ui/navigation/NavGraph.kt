@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,17 +174,10 @@ fun NavGraph(
     val roundAllCorners = predictiveBackAnimation == PredictiveBackAnimation.AOSP ||
         predictiveBackAnimation == PredictiveBackAnimation.SCALE ||
         predictiveBackAnimation == PredictiveBackAnimation.CLASSIC
-    // Classic uses solid black/white per theme (not transparent)
-    val isDarkThemeForBackdrop = if (useMiuix) {
-        MiuixAppTheme.colorScheme.background.luminance() < 0.5f
+    val backdropColor = if (useMiuix) {
+        MiuixAppTheme.colorScheme.background
     } else {
-        MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    }
-    val backdropColor = when {
-        predictiveBackAnimation == PredictiveBackAnimation.CLASSIC ->
-            if (isDarkThemeForBackdrop) Color.Black else Color.White
-        useMiuix -> MiuixAppTheme.colorScheme.background
-        else -> MaterialTheme.colorScheme.surfaceContainer
+        MaterialTheme.colorScheme.surfaceContainer
     }
     val navCornerRadius = rememberDeviceCornerRadius()
     val effects = remember(roundAllCorners, backdropColor, navCornerRadius) {
@@ -193,7 +185,7 @@ fun NavGraph(
             enableCornerClip = true,
             cornerClipRadius = if (roundAllCorners && navCornerRadius <= 0.dp) 32.dp else navCornerRadius,
             cornerClipMode = if (roundAllCorners) NavCornerClipMode.All else NavCornerClipMode.Leading,
-            dimAmount = 0.5f,
+            dimAmount = 0f,
             backdropColor = backdropColor,
             blockInputDuringTransition = false,
         )

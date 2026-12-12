@@ -57,8 +57,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Pin
-import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -412,8 +412,9 @@ fun PlaylistScreenM3(
                                     4 -> filtered.sortedBy { it.trackIds.size }
                                     else -> filtered.sortedBy { it.name.lowercase() }
                                 }.let { if (descending) it.reversed() else it }
-                                val (pinned, unpinned) = sorted.partition { it.pinned }
-                                pinned + unpinned
+                                val likedSongs = sorted.filter { it.isSystem }
+                                val (favorites, others) = sorted.filterNot { it.isSystem }.partition { it.favorite }
+                                likedSongs + favorites + others
                             }
 
                             // Grid <-> list: the content slides sideways while it scales and fades, so the
@@ -538,14 +539,20 @@ fun PlaylistScreenM3(
                                 })
                             }
                             item {
-                                BaseWidget(icon = if (pl.pinned) Icons.Filled.Pin else Icons.Filled.PushPin, title = if (pl.pinned) strings.unpinPlaylist else strings.pinPlaylist, onClick = {
-                                    closeThen {
-                                    val all = rawPlaylists.toMutableList()
-                                    val rawIdx = all.indexOfFirst { it.name == pl.name && it.createdAt == pl.createdAt }
-                                    if (rawIdx >= 0) all[rawIdx] = all[rawIdx].copy(pinned = !pl.pinned)
-                                    writePlaylists(all)
-                                    }
-                                })
+                                BaseWidget(
+                                    icon = if (pl.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                    title = if (pl.favorite) strings.unfavoritePlaylist else strings.favoritePlaylist,
+                                    onClick = {
+                                        closeThen {
+                                            val all = rawPlaylists.toMutableList()
+                                            val rawIdx = all.indexOfFirst {
+                                                it.name == pl.name && it.createdAt == pl.createdAt && it.isSystem == pl.isSystem
+                                            }
+                                            if (rawIdx >= 0) all[rawIdx] = all[rawIdx].copy(favorite = !pl.favorite)
+                                            writePlaylists(all)
+                                        }
+                                    },
+                                )
                             }
                             item {
                                 BaseWidget(icon = Icons.Filled.Delete, title = strings.delete, onClick = {
@@ -620,13 +627,22 @@ private fun PlaylistRowM3(
             }
             Spacer(Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (playlist.isSystem) strings.likedSongs else playlist.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (playlist.isSystem) strings.likedSongs else playlist.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (playlist.favorite && !playlist.isSystem) {
+                        Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                    }
+                }
                 Text(
                     text = "${plTracks.size} ${strings.trackCount}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -699,14 +715,22 @@ private fun PlaylistGridCardM3(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                text = if (playlist.isSystem) strings.likedSongs else playlist.name,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (playlist.isSystem) strings.likedSongs else playlist.name,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (playlist.favorite && !playlist.isSystem) {
+                    Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                }
+            }
             Text(
                 text = "${plTracks.size} ${strings.trackCount}",
                 style = MaterialTheme.typography.labelMedium,

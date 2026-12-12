@@ -13,9 +13,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,7 +36,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -57,9 +53,9 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PinDrop
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Shuffle
 import dev.shephard.player.ui.miuix.Card
 import dev.shephard.player.ui.miuix.CardDefaults
@@ -79,6 +75,7 @@ import dev.shephard.player.ui.components.miuixSubmenuButtonSurface
 import dev.shephard.player.ui.navigation.PageTransitions
 import dev.shephard.player.ui.navigation.coverTransitionSource
 import dev.shephard.player.ui.navigation.coverTransitionTarget
+import dev.shephard.player.ui.navigation.coverTransitionReturnTarget
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.components.rememberDrawerDismiss
 import dev.shephard.player.ui.miuix.OutlinedTextField
@@ -147,7 +144,7 @@ internal data class LocalPlaylist(
     val coverUri: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val sortMode: String = "custom",
-    val pinned: Boolean = false,
+    val favorite: Boolean = false,
     val isSystem: Boolean = false
 )
 
@@ -163,7 +160,7 @@ internal fun parsePlaylists(json: String): List<LocalPlaylist> = try {
             obj.optString("coverUri").takeIf { it.isNotEmpty() },
             obj.optLong("createdAt", System.currentTimeMillis()),
             obj.optString("sortMode", "custom"),
-            obj.optBoolean("pinned", false),
+            obj.optBoolean("favorite", obj.optBoolean("pinned", false)),
             obj.optBoolean("isSystem", false)
         )
     }
@@ -177,7 +174,7 @@ internal fun encodePlaylists(items: List<LocalPlaylist>): String {
         obj.put("coverUri", pl.coverUri ?: "")
         obj.put("createdAt", pl.createdAt)
         obj.put("sortMode", pl.sortMode)
-        obj.put("pinned", pl.pinned)
+        obj.put("favorite", pl.favorite)
         obj.put("isSystem", pl.isSystem)
         val ids = JSONArray()
         pl.trackIds.forEach { ids.put(it) }
@@ -188,11 +185,10 @@ internal fun encodePlaylists(items: List<LocalPlaylist>): String {
 }
 
 internal fun ensureLikedSongsPlaylist(playlists: List<LocalPlaylist>, strings: dev.shephard.player.ui.i18n.Strings): List<LocalPlaylist> {
-    return if (playlists.none { it.isSystem }) {
-        listOf(LocalPlaylist(strings.likedSongs, emptyList(), isSystem = true, createdAt = 0L)) + playlists
-    } else {
-        playlists.map { if (it.isSystem) it.copy(name = strings.likedSongs) else it }
-    }
+    val likedSongs = playlists.firstOrNull { it.isSystem }
+        ?.copy(name = strings.likedSongs, favorite = false)
+        ?: LocalPlaylist(strings.likedSongs, emptyList(), isSystem = true, createdAt = 0L)
+    return listOf(likedSongs) + playlists.filterNot { it.isSystem }
 }
 
 @Composable
@@ -603,30 +599,37 @@ Column(
                     Spacer(Modifier.width(12.dp))
                     Text(strings.editPlaylist, color = MiuixAppTheme.colorScheme.onBackground)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(actionCard)
-                        .bounceClick {
-                            closeThen {
-                            val pinnedCount = playlists.count { it.pinned }
-                            val all = playlists.toMutableList()
-                            if (pl.pinned) {
-                                all[menuIdx] = pl.copy(pinned = false)
-                            } else if (pinnedCount < 3) {
-                                all[menuIdx] = pl.copy(pinned = true)
+                if (!pl.isSystem) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(actionCard)
+                            .bounceClick {
+                                closeThen {
+                                    val all = rawPlaylists.toMutableList()
+                                    val rawIndex = all.indexOfFirst {
+                                        it.name == pl.name && it.createdAt == pl.createdAt && it.isSystem == pl.isSystem
+                                    }
+                                    if (rawIndex >= 0) all[rawIndex] = all[rawIndex].copy(favorite = !pl.favorite)
+                                    scope.launch { prefs.setPlaylistsJson(encodePlaylists(all)) }
+                                }
                             }
-                            scope.launch { prefs.setPlaylistsJson(encodePlaylists(all)) }
-                            }
-                        }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(if (pl.pinned) Icons.Filled.PinDrop else Icons.Filled.PushPin, null, tint = MiuixAppTheme.colorScheme.primary)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (pl.pinned) strings.unpinPlaylist else strings.pinPlaylist, color = MiuixAppTheme.colorScheme.onBackground)
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (pl.favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            null,
+                            tint = MiuixAppTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            if (pl.favorite) strings.unfavoritePlaylist else strings.favoritePlaylist,
+                            color = MiuixAppTheme.colorScheme.onBackground,
+                        )
+                    }
                 }
                 if (!pl.isSystem) {
                     Row(
@@ -839,10 +842,10 @@ Scaffold(
                         4 -> filtered.sortedBy { it.trackIds.size }
                         else -> filtered.sortedBy { it.name.lowercase() }
                     }.let { if (descending) it.reversed() else it }
-                    val (pinned, unpinned) = sorted.partition { it.pinned }
-                    pinned + unpinned
+                    val likedSongs = sorted.filter { it.isSystem }
+                    val (favorites, others) = sorted.filterNot { it.isSystem }.partition { it.favorite }
+                    likedSongs + favorites + others
                 }
-                val hasPinned = playlists.any { it.pinned }
                 Column(modifier = Modifier.fillMaxSize()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (query.isNotBlank() && sortedPlaylists.isEmpty()) {
@@ -869,22 +872,6 @@ if (displayLayout == LayoutMode.GRID) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                item(key = "pinned_header", span = { GridItemSpan(if (isLandscape) 8 else 2) }) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        AnimatedVisibility(
-                                            visible = hasPinned,
-                                            enter = fadeIn() + expandVertically(),
-                                            exit = fadeOut() + shrinkVertically()
-                                        ) {
-                                            Text(
-                                                text = strings.pinnedPlaylists,
-                                                style = MiuixAppTheme.typography.labelMedium,
-                                                color = MiuixAppTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(bottom = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
                                 items(
                                     count = sortedPlaylists.size,
                                     key = { i -> sortedPlaylists[i].name + "_" + sortedPlaylists[i].createdAt }
@@ -895,7 +882,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistGridCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { if (!pl.isSystem) onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -912,14 +899,6 @@ if (displayLayout == LayoutMode.GRID) {
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                item(key = "pinned_header", span = { GridItemSpan(2) }) {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        AnimatedVisibility(visible = hasPinned, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                                            Text(text = strings.pinnedPlaylists, style = MiuixAppTheme.typography.labelMedium,
-                                                color = MiuixAppTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 4.dp))
-                                        }
-                                    }
-                                }
                                 items(count = sortedPlaylists.size, key = { i -> sortedPlaylists[i].name + "_" + sortedPlaylists[i].createdAt }) { i ->
                                     val pl = sortedPlaylists[i]
                                     val realIdx = playlists.indexOf(pl)
@@ -927,7 +906,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { if (!pl.isSystem) onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -950,22 +929,6 @@ if (displayLayout == LayoutMode.GRID) {
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                item(key = "pinned_header") {
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        AnimatedVisibility(
-                                            visible = hasPinned,
-                                            enter = fadeIn() + expandVertically(),
-                                            exit = fadeOut() + shrinkVertically()
-                                        ) {
-                                            Text(
-                                                text = strings.pinnedPlaylists,
-                                                style = MiuixAppTheme.typography.labelMedium,
-                                                color = MiuixAppTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(bottom = 4.dp)
-                                            )
-                                        }
-                                    }
-                                }
                                 items(
                                     count = sortedPlaylists.size,
                                     key = { i -> sortedPlaylists[i].name + "_" + sortedPlaylists[i].createdAt }
@@ -976,7 +939,7 @@ if (displayLayout == LayoutMode.GRID) {
                                     Box(modifier = Modifier.animateItem()) {
                                         PlaylistListCard(playlist = pl, plTracks = plTracks, strings = strings,
                                             transitionKey = playlistCoverTransitionKey(realIdx),
-                                            onClick = { onOpen(realIdx) }, onLongClick = { onMenu(realIdx) })
+                                            onClick = { onOpen(realIdx) }, onLongClick = { if (!pl.isSystem) onMenu(realIdx) })
                                     }
                                 }
                             }
@@ -1080,14 +1043,23 @@ private fun PlaylistListCard(
             Spacer(Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (playlist.isSystem) strings.likedSongs else playlist.name,
-                    style = MiuixAppTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixAppTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (playlist.isSystem) strings.likedSongs else playlist.name,
+                        style = MiuixAppTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MiuixAppTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (playlist.favorite && !playlist.isSystem) {
+                        Icon(Icons.Filled.Star, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+                    }
+                }
                 Text(
                     text = "${plTracks.size} ${strings.trackCount}",
                     style = MiuixAppTheme.typography.bodySmall,
@@ -1171,13 +1143,22 @@ private fun PlaylistGridCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (playlist.isSystem) strings.likedSongs else playlist.name,
-            style = MiuixAppTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (playlist.isSystem) strings.likedSongs else playlist.name,
+                style = MiuixAppTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (playlist.favorite && !playlist.isSystem) {
+                Icon(Icons.Filled.Star, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp))
+            }
+        }
         Text(
             text = "${plTracks.size} ${strings.trackCount}",
             style = MiuixAppTheme.typography.bodySmall,
@@ -1236,6 +1217,9 @@ internal fun PlaylistDetailView(
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val detailCollapse by dev.shephard.player.ui.components.rememberScrollFraction(listState)
+    // The album detail's app bar can collapse ahead of the lazy-list estimate; keep its
+    // overflow-button surface in step with whichever collapse signal has advanced further.
+    val actionCollapseFraction = maxOf(detailCollapse, topBarState.collapseFraction)
     val reorderableHeaderItemCount = if (isLandscape) 0 else 2
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = listState
@@ -1295,7 +1279,12 @@ internal fun PlaylistDetailView(
                             Box(
                                 Modifier.fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                                    .background(MiuixAppTheme.colorScheme.surfaceVariant)
+                                    .then(
+                                        if (collapsedCoverFraction >= 0.8f) {
+                                            Modifier.coverTransitionReturnTarget(coverTransitionKey, cornerRadius = 8.dp)
+                                        } else Modifier
+                                    ),
                             ) {
                                 PlaylistCoverArt(
                                     coverUri = playlist.coverUri,
@@ -1317,7 +1306,7 @@ internal fun PlaylistDetailView(
                             Modifier.size(40.dp).clip(CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(Modifier.matchParentSize().miuixSubmenuButtonSurface(topBarState, detailCollapse))
+                            Box(Modifier.matchParentSize().miuixSubmenuButtonSurface(topBarState, actionCollapseFraction))
                             LibraryPopupButton(true, Icons.Filled.MoreVert, strings.libraryOptions, cs.onBackground, menuChoices)
                         }
                     }
@@ -1419,7 +1408,6 @@ internal fun PlaylistDetailView(
                         .padding(vertical = 8.dp)
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(detailCoverCornerRadius))
-                        .background(MiuixAppTheme.colorScheme.surfaceVariant)
                         .onGloballyPositioned { detailCoverBounds = it.boundsInRoot() }
                         .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
                     contentAlignment = Alignment.Center

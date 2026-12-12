@@ -13,13 +13,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -30,10 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shephard.player.player.SyncedLyricLine
 import kotlinx.coroutines.delay
-import java.text.BreakIterator
-import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.sin
 
 val LocalLyricsForeground = staticCompositionLocalOf { Color.White }
 
@@ -44,199 +38,30 @@ const val LyricAnchorFraction = 0.40f
 val LyricLineHorizontalPadding = 14.dp
 val LyricLineVerticalPadding = 9.dp
 
-/**
- * Draws a lyric line with the existing text layout and lets each grapheme wobble independently.
- * The same 700/800 ms oscillators already used by the lyric views drive the motion; the line
- * layout, wrapping, and karaoke hit ranges therefore remain unchanged.
- */
+/** Draws a lyric line and overlays word-timed karaoke highlighting without changing its layout. */
 @Composable
 fun SyncedLyricText(
     text: String,
     modifier: Modifier,
     style: TextStyle,
-    wobbleEnabled: Boolean,
-    wobbleProgress: Float,
-    jiggleX: Float,
-    jiggleY: Float,
-    phaseSeed: Float,
     karaokeLine: SyncedLyricLine?,
     positionMs: Long,
     karaokeColor: Color,
 ) {
     val textLayout = remember(text) { mutableStateOf<TextLayoutResult?>(null) }
-    val graphemeRanges = remember(text) { lyricGraphemeRanges(text) }
-    val layout = textLayout.value
-    val drawWobble = wobbleEnabled && wobbleProgress > 0f
-    val graphemeBounds = remember(layout, graphemeRanges, drawWobble) {
-        if (layout != null && drawWobble) {
-            graphemeRanges.map { range -> lyricGraphemeBounds(layout, range) }
-        } else {
-            emptyList()
-        }
-    }
 
     BasicText(
         text = text,
         onTextLayout = { textLayout.value = it },
         modifier = modifier.drawWithContent {
-            if (layout == null || !drawWobble || graphemeBounds.isEmpty()) {
-                drawContent()
-                if (karaokeLine != null && layout != null) {
-                    drawKaraokeHighlight(layout, karaokeLine, positionMs, karaokeColor)
-                }
-            } else {
-                drawWobblingLyricGlyphs(
-                    layout = layout,
-                    graphemeRanges = graphemeRanges,
-                    graphemeBounds = graphemeBounds,
-                    baseColor = style.color,
-                    karaokeLine = karaokeLine,
-                    positionMs = positionMs,
-                    karaokeColor = karaokeColor,
-                    progress = wobbleProgress,
-                    jiggleX = jiggleX,
-                    jiggleY = jiggleY,
-                    phaseSeed = phaseSeed,
-                )
+            drawContent()
+            val layout = textLayout.value
+            if (karaokeLine != null && layout != null) {
+                drawKaraokeHighlight(layout, karaokeLine, positionMs, karaokeColor)
             }
         },
         style = style,
     )
-}
-
-private fun lyricGraphemeRanges(text: String): List<IntRange> {
-    if (text.isEmpty()) return emptyList()
-    val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
-    iterator.setText(text)
-    val ranges = ArrayList<IntRange>()
-    var start = iterator.first()
-    var end = iterator.next()
-    while (end != BreakIterator.DONE) {
-        if (end > start) ranges += start until end
-        start = end
-        end = iterator.next()
-    }
-    return ranges
-}
-
-private fun lyricGraphemeBounds(layout: TextLayoutResult, range: IntRange): Rect {
-    val textLength = layout.layoutInput.text.length
-    val start = range.first.coerceIn(0, textLength)
-    val endExclusive = (range.last + 1).coerceIn(start, textLength)
-    if (start == endExclusive) return Rect.Zero
-
-    var left = Float.POSITIVE_INFINITY
-    var top = Float.POSITIVE_INFINITY
-    var right = Float.NEGATIVE_INFINITY
-    var bottom = Float.NEGATIVE_INFINITY
-    for (offset in start until endExclusive) {
-        val charBounds = layout.getBoundingBox(offset)
-        left = minOf(left, charBounds.left)
-        top = minOf(top, charBounds.top)
-        right = maxOf(right, charBounds.right)
-        bottom = maxOf(bottom, charBounds.bottom)
-    }
-    return if (left.isFinite() && top.isFinite() && right.isFinite() && bottom.isFinite()) {
-        Rect(left, top, right, bottom)
-    } else {
-        Rect.Zero
-    }
-}
-
-private fun ContentDrawScope.drawWobblingLyricGlyphs(
-    layout: TextLayoutResult,
-    graphemeRanges: List<IntRange>,
-    graphemeBounds: List<Rect>,
-    baseColor: Color,
-    karaokeLine: SyncedLyricLine?,
-    positionMs: Long,
-    karaokeColor: Color,
-    progress: Float,
-    jiggleX: Float,
-    jiggleY: Float,
-    phaseSeed: Float,
-) {
-    val xAmplitudePx = 2.dp.toPx()
-    val yAmplitudePx = 1.5.dp.toPx()
-    val maxAxisScale = 0.70710678f
-    val offsets = graphemeRanges.indices.map { index ->
-        val phase = (index + phaseSeed) * 1.6180339f
-        val cosine = cos(phase.toDouble()).toFloat()
-        val sine = sin(phase.toDouble()).toFloat()
-        androidx.compose.ui.geometry.Offset(
-            x = (jiggleX * cosine + jiggleY * sine) * maxAxisScale * xAmplitudePx * progress,
-            y = (jiggleY * cosine - jiggleX * sine) * maxAxisScale * yAmplitudePx * progress,
-        )
-    }
-
-    // Paint every base glyph first, then paint the karaoke overlay in a second pass. Adjacent
-    // selection boxes can overlap by a pixel; drawing later base glyphs afterward could cover the
-    // already-highlighted edge of an earlier grapheme.
-    graphemeRanges.forEachIndexed { index, _ ->
-        val glyphBounds = graphemeBounds.getOrNull(index) ?: return@forEachIndexed
-        if (glyphBounds.width <= 0f || glyphBounds.height <= 0f) return@forEachIndexed
-        val offset = offsets[index]
-        withTransform({ translate(left = offset.x, top = offset.y) }) {
-            clipRect(glyphBounds.left, glyphBounds.top, glyphBounds.right, glyphBounds.bottom) {
-                drawText(layout, brush = SolidColor(baseColor))
-            }
-        }
-    }
-
-    val sungThrough = karaokeLine?.let { sungCharacterPosition(it, positionMs) } ?: return
-    graphemeRanges.forEachIndexed { index, range ->
-        val glyphBounds = graphemeBounds.getOrNull(index) ?: return@forEachIndexed
-        if (glyphBounds.width <= 0f || glyphBounds.height <= 0f) return@forEachIndexed
-
-        val start = range.first
-        if (sungThrough <= start) return@forEachIndexed
-        val endExclusive = range.last + 1
-        val glyphProgress = ((sungThrough - start) / (endExclusive - start).toFloat()).coerceIn(0f, 1f)
-        val offset = offsets[index]
-
-        withTransform({ translate(left = offset.x, top = offset.y) }) {
-            if (glyphProgress >= 1f) {
-                clipRect(glyphBounds.left, glyphBounds.top, glyphBounds.right, glyphBounds.bottom) {
-                    drawText(layout, brush = SolidColor(karaokeColor))
-                }
-            } else {
-                val charBounds = layout.getBoundingBox(start)
-                if (charBounds.width > 0f && charBounds.height > 0f) {
-                    val isRtl = layout.getParagraphDirection(start) == ResolvedTextDirection.Rtl
-                    val revealEdge = if (isRtl) {
-                        charBounds.right - charBounds.width * glyphProgress
-                    } else {
-                        charBounds.left + charBounds.width * glyphProgress
-                    }
-                    clipRect(
-                        left = if (isRtl) revealEdge else charBounds.left,
-                        top = glyphBounds.top,
-                        right = if (isRtl) charBounds.right else revealEdge,
-                        bottom = glyphBounds.bottom,
-                    ) {
-                        drawText(layout, brush = SolidColor(karaokeColor))
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun sungCharacterPosition(line: SyncedLyricLine, positionMs: Long): Float {
-    var sungChars = 0f
-    for (word in line.words) {
-        if (positionMs >= word.endMs) {
-            sungChars = word.endChar.toFloat()
-        } else {
-            if (positionMs > word.startMs) {
-                val fraction = (positionMs - word.startMs).toFloat() /
-                    (word.endMs - word.startMs).coerceAtLeast(1L)
-                sungChars = word.startChar + fraction.coerceIn(0f, 1f) * (word.endChar - word.startChar)
-            }
-            break
-        }
-    }
-    return sungChars.coerceIn(0f, line.text.length.toFloat())
 }
 
 fun lyricLineLayoutStyle(base: TextStyle): TextStyle = base.copy(

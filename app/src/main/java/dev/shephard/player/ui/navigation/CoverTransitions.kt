@@ -77,6 +77,7 @@ internal data class ActiveCoverTransition(
 internal class CoverTransitionCoordinator {
     private val sources = mutableStateMapOf<String, CoverSource>()
     private val targets = mutableStateMapOf<String, CoverTarget>()
+    private val returnTargets = mutableStateMapOf<String, CoverTarget>()
     private val activeTransitions = mutableStateListOf<ActiveCoverTransition>()
     private val openedKeys = mutableSetOf<String>()
     val transitions: List<ActiveCoverTransition> get() = activeTransitions
@@ -113,19 +114,34 @@ internal class CoverTransitionCoordinator {
         }
     }
 
+    fun registerReturnTarget(key: String, bounds: Rect, cornerRadiusDp: Float) {
+        if (bounds.width <= 0f || bounds.height <= 0f) {
+            returnTargets.remove(key)
+            return
+        }
+        returnTargets[key] = CoverTarget(bounds, cornerRadiusDp)
+    }
+
+    fun unregisterReturnTarget(key: String) {
+        returnTargets.remove(key)
+    }
+
     fun startOpening(key: String) {
         val source = sources[key] ?: return
         openedKeys += key
-        val target = targets[key]
+        // A destination from an earlier visit can have different bounds (for example, after
+        // switching UI engines or rotating). Wait for this route's target to report its real
+        // bounds instead of briefly flying the source cover to stale geometry.
+        targets.remove(key)
         activeTransitions.removeAll { it.key == key }
         activeTransitions += ActiveCoverTransition(
             key = key,
             id = ++nextId,
             direction = CoverTransitionDirection.Opening,
             from = source.bounds,
-            to = target?.bounds,
+            to = null,
             fromCornerRadiusDp = source.cornerRadiusDp,
-            toCornerRadiusDp = target?.cornerRadiusDp ?: source.cornerRadiusDp,
+            toCornerRadiusDp = source.cornerRadiusDp,
             progress = 0f,
             content = source.content,
         )
@@ -133,7 +149,7 @@ internal class CoverTransitionCoordinator {
 
     fun startReturning(key: String, progress: Float) {
         val source = sources[key] ?: return
-        val target = targets[key] ?: return
+        val target = returnTargets[key] ?: targets[key] ?: return
         val index = activeTransitions.indexOfFirst {
             it.key == key && it.direction == CoverTransitionDirection.Returning
         }
@@ -191,6 +207,7 @@ internal class CoverTransitionCoordinator {
 
     fun finishRoute(key: String) {
         openedKeys.remove(key)
+        returnTargets.remove(key)
         activeTransitions.removeAll { it.key == key }
     }
 
@@ -232,6 +249,21 @@ internal fun Modifier.coverTransitionTarget(key: String?, cornerRadius: Dp = 12.
     return this
         .onGloballyPositioned {
             coordinator.registerTarget(key, it.boundsInWindow(clipBounds = true), cornerRadius.value)
+        }
+        .graphicsLayer { alpha = if (coordinator.isHidden(key)) 0f else 1f }
+}
+
+/** A secondary detail-page target used only when returning from a collapsed cover thumbnail. */
+@Composable
+internal fun Modifier.coverTransitionReturnTarget(key: String?, cornerRadius: Dp = 8.dp): Modifier {
+    if (key == null) return this
+    val coordinator = LocalCoverTransitionCoordinator.current ?: return this
+    DisposableEffect(coordinator, key) {
+        onDispose { coordinator.unregisterReturnTarget(key) }
+    }
+    return this
+        .onGloballyPositioned {
+            coordinator.registerReturnTarget(key, it.boundsInWindow(clipBounds = true), cornerRadius.value)
         }
         .graphicsLayer { alpha = if (coordinator.isHidden(key)) 0f else 1f }
 }

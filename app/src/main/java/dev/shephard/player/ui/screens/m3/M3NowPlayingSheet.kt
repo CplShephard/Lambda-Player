@@ -308,11 +308,10 @@ onDismiss: () -> Unit,
                 contentAlignment = Alignment.Center,
                 ) {
                     val pageFraction = when (carouselStyle) {
-                        dev.shephard.player.player.CarouselStyle.NO_PEEK -> 1f
                         dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                        else -> .8f
+                        else -> 1f
                     }
-                    val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .38f)
+                    val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
                     if (state.queue.isNotEmpty()) {
                         dev.shephard.player.ui.components.AlbumCarousel(
                         queue = state.queue, currentIndex = state.currentQueueIndex,
@@ -483,7 +482,7 @@ private fun M3LandscapeContent(
         ) {
             // Keep transport and lyrics usable on short landscape windows by sizing the cover
             // from the space left after the fixed metadata and control rows.
-            val coverHeightLimit = (maxHeight - 218.dp).coerceAtLeast(48.dp)
+            val coverHeightLimit = (maxHeight - 230.dp).coerceAtLeast(48.dp)
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Top,
@@ -506,9 +505,8 @@ private fun M3LandscapeContent(
                 contentAlignment = Alignment.Center,
             ) {
                 val pageFraction = when (carouselStyle) {
-                    dev.shephard.player.player.CarouselStyle.NO_PEEK -> 1f
                     dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                    else -> .8f
+                    else -> 1f
                 }
                 val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                 if (state.queue.isNotEmpty()) {

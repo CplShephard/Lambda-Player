@@ -117,8 +117,6 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val addTracks: String get() = texts.getValue("addTracks")
     val totalListeningTime: String get() = texts.getValue("totalListeningTime")
     val playbackSettings: String get() = texts.getValue("playbackSettings")
-    val lyricsShakeEffect: String get() = texts.getValue("lyricsShakeEffect")
-    val lyricsShakeEffectDescription: String get() = texts.getValue("lyricsShakeEffectDescription")
     val orphanCleanupSection: String get() = texts.getValue("orphanCleanupSection")
     val orphanCleanupTitle: String get() = texts.getValue("orphanCleanupTitle")
     val orphanCleanupDescription: String get() = texts.getValue("orphanCleanupDescription")
@@ -167,9 +165,8 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val search: String get() = texts.getValue("search")
     val editMusic: String get() = texts.getValue("editMusic")
     val editPlaylist: String get() = texts.getValue("editPlaylist")
-    val pinPlaylist: String get() = texts.getValue("pinPlaylist")
-    val unpinPlaylist: String get() = texts.getValue("unpinPlaylist")
-    val pinnedPlaylistsFull: String get() = texts.getValue("pinnedPlaylistsFull")
+    val favoritePlaylist: String get() = texts.getValue("favoritePlaylist")
+    val unfavoritePlaylist: String get() = texts.getValue("unfavoritePlaylist")
     val alphabetical: String get() = texts.getValue("alphabetical")
     val timeAdded: String get() = texts.getValue("timeAdded")
     val customOrder: String get() = texts.getValue("customOrder")
@@ -198,7 +195,6 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val clearSearch: String get() = texts.getValue("clearSearch")
     val addLyricsFromFile: String get() = texts.getValue("addLyricsFromFile")
     val downloadLyrics: String get() = texts.getValue("downloadLyrics")
-    val pinnedPlaylists: String get() = texts.getValue("pinnedPlaylists")
     val removeFromPlaylist: String get() = texts.getValue("removeFromPlaylist")
     val totalListeningDescription: String get() = texts.getValue("totalListeningDescription")
     val hourShort: String get() = texts.getValue("hourShort")
@@ -353,8 +349,6 @@ private fun createEN(): Strings = Strings(mapOf(
     "lyricsTranslationLanguageDescription" to "Show translation under each line in the chosen language (QQ Music style)",
     "lyricsTranslationOff" to "Off",
     "lyricsTranslationOriginal" to "Original (from source)",
-    "lyricsShakeEffect" to "Premium shake effect",
-    "lyricsShakeEffectDescription" to "Each lyric letter wobbles independently while its line is active",
     "lyricsNoteAnimation" to "Music note animation",
     "lyricsNoteAnimationDescription" to "Show animated notes during instrumental gaps (QQ Music style)",
     "lyricsOptions" to "Lyrics options",
@@ -498,9 +492,8 @@ private fun createEN(): Strings = Strings(mapOf(
     "search" to "Search",
     "editMusic" to "Edit music",
     "editPlaylist" to "Edit playlist",
-    "pinPlaylist" to "Pin to top",
-    "unpinPlaylist" to "Unpin",
-    "pinnedPlaylistsFull" to "Maximum 3 playlists can be pinned",
+    "favoritePlaylist" to "Add to favorites",
+    "unfavoritePlaylist" to "Remove from favorites",
     "alphabetical" to "Alphabetical",
     "timeAdded" to "Time added",
     "customOrder" to "Custom",
@@ -529,7 +522,6 @@ private fun createEN(): Strings = Strings(mapOf(
     "clearSearch" to "Clear Search",
     "addLyricsFromFile" to "Add Lyrics from File",
     "downloadLyrics" to "Download Lyrics",
-    "pinnedPlaylists" to "Pinned",
     "removeFromPlaylist" to "Remove from playlist",
     "totalListeningDescription" to "Total time you listened with Lambda Player",
     "hourShort" to "h",
@@ -714,9 +706,8 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "Ara",
     "editMusic" to "Müziği düzenle",
     "editPlaylist" to "Listeyi düzenle",
-    "pinPlaylist" to "Yukarı sabitle",
-    "unpinPlaylist" to "Sabitlemeyi kaldır",
-    "pinnedPlaylistsFull" to "En fazla 3 liste sabitlenebilir",
+    "favoritePlaylist" to "Favorilere ekle",
+    "unfavoritePlaylist" to "Favorilerden kaldır",
     "alphabetical" to "Alfabetik",
     "timeAdded" to "Eklenme sırası",
     "customOrder" to "Özel sıra",
@@ -745,7 +736,6 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "Aramayı Temizle",
     "addLyricsFromFile" to "Dosyadan Lyrics Ekle",
     "downloadLyrics" to "Lyrics İndir",
-    "pinnedPlaylists" to "Sabitlenmiş",
     "removeFromPlaylist" to "Listeden çıkar",
     "totalListeningDescription" to "Lambda Player ile dinlediğin toplam süre",
     "hourShort" to "s",
@@ -829,8 +819,6 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "lyricsTranslationLanguageDescription" to "Her satırın altında seçilen dilde çeviriyi göster (QQ Music tarzı)",
     "lyricsTranslationOff" to "Kapalı",
     "lyricsTranslationOriginal" to "Orijinal (kaynak)",
-    "lyricsShakeEffect" to "Premium sallanma efekti",
-    "lyricsShakeEffectDescription" to "Etkin satırdaki her harf birbirinden bağımsız sallanır",
     "lyricsNoteAnimation" to "Nota animasyonu",
     "lyricsNoteAnimationDescription" to "Şarkı söylenmeyen kısımlarda nota animasyonu göster (QQ Music tarzı)",
     "volumeNormalizationTitle" to "Ses seviyesi normalizasyonu",
@@ -861,8 +849,6 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "orphanCleanupScanning" to "正在扫描已保存的数据… %d%%",
     "orphanCleanupNoData" to "未发现孤立数据",
     "orphanCleanupComplete" to "已清理 %d 项孤立数据",
-    "lyricsShakeEffect" to "歌词轻摇效果",
-    "lyricsShakeEffectDescription" to "活动歌词行中的每个字都会独立轻轻摇动",
     "home" to "首页",
     "featuredSongs" to "精选歌曲",
     "recentlyPlayed" to "最近播放",
@@ -925,9 +911,8 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "搜索",
     "editMusic" to "编辑音乐",
     "editPlaylist" to "编辑播放列表",
-    "pinPlaylist" to "置顶",
-    "unpinPlaylist" to "取消置顶",
-    "pinnedPlaylistsFull" to "最多可置顶 3 个播放列表",
+    "favoritePlaylist" to "添加到收藏",
+    "unfavoritePlaylist" to "从收藏中移除",
     "alphabetical" to "按字母顺序",
     "timeAdded" to "按添加时间",
     "customOrder" to "自定义",
@@ -956,7 +941,6 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "清除搜索",
     "addLyricsFromFile" to "从文件添加歌词",
     "downloadLyrics" to "下载歌词",
-    "pinnedPlaylists" to "已置顶",
     "removeFromPlaylist" to "从歌单移除",
     "totalListeningDescription" to "使用 Lambda Player 的总收听时间",
     "hourShort" to "时",
@@ -1048,8 +1032,6 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "orphanCleanupScanning" to "Analizando datos guardados… %d%%",
     "orphanCleanupNoData" to "No se encontraron datos huérfanos",
     "orphanCleanupComplete" to "Se limpiaron %d elementos huérfanos",
-    "lyricsShakeEffect" to "Efecto de vibración suave",
-    "lyricsShakeEffectDescription" to "Cada letra de la línea activa se mueve de forma independiente",
     "home" to "Inicio",
     "featuredSongs" to "Canciones destacadas",
     "recentlyPlayed" to "Reproducido recientemente",
@@ -1112,9 +1094,8 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "Buscar",
     "editMusic" to "Editar música",
     "editPlaylist" to "Editar lista",
-    "pinPlaylist" to "Fijar arriba",
-    "unpinPlaylist" to "Desfijar",
-    "pinnedPlaylistsFull" to "Máximo 3 listas fijadas",
+    "favoritePlaylist" to "Añadir a favoritos",
+    "unfavoritePlaylist" to "Quitar de favoritos",
     "alphabetical" to "Alfabético",
     "timeAdded" to "Añadido recientemente",
     "customOrder" to "Personalizado",
@@ -1143,7 +1124,6 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "Limpiar búsqueda",
     "addLyricsFromFile" to "Añadir letra desde archivo",
     "downloadLyrics" to "Descargar letra",
-    "pinnedPlaylists" to "Fijadas",
     "removeFromPlaylist" to "Quitar de la lista",
     "totalListeningDescription" to "Tiempo total que escuchaste con Lambda Player",
     "hourShort" to "h",
@@ -1235,8 +1215,6 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "orphanCleanupScanning" to "Проверка сохранённых данных… %d%%",
     "orphanCleanupNoData" to "Потерянных данных не найдено",
     "orphanCleanupComplete" to "Очищено потерянных элементов: %d",
-    "lyricsShakeEffect" to "Лёгкая вибрация строк",
-    "lyricsShakeEffectDescription" to "Каждая буква активной строки слегка покачивается отдельно",
     "home" to "Главная",
     "featuredSongs" to "Рекомендуемые",
     "recentlyPlayed" to "Недавно прослушанные",
@@ -1299,9 +1277,8 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "Поиск",
     "editMusic" to "Редактировать",
     "editPlaylist" to "Редактировать плейлист",
-    "pinPlaylist" to "Закрепить сверху",
-    "unpinPlaylist" to "Открепить",
-    "pinnedPlaylistsFull" to "Можно закрепить максимум 3 плейлиста",
+    "favoritePlaylist" to "Добавить в избранное",
+    "unfavoritePlaylist" to "Убрать из избранного",
     "alphabetical" to "По алфавиту",
     "timeAdded" to "По дате добавления",
     "customOrder" to "Свой порядок",
@@ -1330,7 +1307,6 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "Очистить поиск",
     "addLyricsFromFile" to "Добавить текст из файла",
     "downloadLyrics" to "Скачать текст",
-    "pinnedPlaylists" to "Закреплённые",
     "removeFromPlaylist" to "Удалить из списка",
     "totalListeningDescription" to "Общее время прослушивания в Lambda Player",
     "hourShort" to "ч",
@@ -1422,8 +1398,6 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "orphanCleanupScanning" to "შენახული მონაცემების სკანირება… %d%%",
     "orphanCleanupNoData" to "მიტოვებული მონაცემები ვერ მოიძებნა",
     "orphanCleanupComplete" to "გასუფთავდა %d მიტოვებული ელემენტი",
-    "lyricsShakeEffect" to "ტექსტის მსუბუქი რხევა",
-    "lyricsShakeEffectDescription" to "აქტიურ სტრიქონში თითოეული ასო დამოუკიდებლად ირხევა",
     "home" to "მთავარი",
     "featuredSongs" to "რჩეული სიმღერები",
     "recentlyPlayed" to "ბოლოს მოსმენილი",
@@ -1486,9 +1460,8 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "ძებნა",
     "editMusic" to "სიმღერის ჩასწორება",
     "editPlaylist" to "პლეილისტის ჩასწორება",
-    "pinPlaylist" to "ზევით მიმაგრება",
-    "unpinPlaylist" to "მოხსნა",
-    "pinnedPlaylistsFull" to "მაქსიმუმ 3 პლეილისტის მიმაგრება",
+    "favoritePlaylist" to "რჩეულებში დამატება",
+    "unfavoritePlaylist" to "რჩეულებიდან ამოშლა",
     "alphabetical" to "ანბანის მიხედვით",
     "timeAdded" to "დამატების თარიღი",
     "customOrder" to "საკუთარი",
@@ -1517,7 +1490,6 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "ძიების გასუფთავება",
     "addLyricsFromFile" to "ტექსტის დამატება ფაილიდან",
     "downloadLyrics" to "ტექსტის ჩამოტვირთვა",
-    "pinnedPlaylists" to "დამაგრებული",
     "removeFromPlaylist" to "სიისგან წაშლა",
     "totalListeningDescription" to "Lambda Player-ით მოსმენის ჯამური დრო",
     "hourShort" to "სთ",
@@ -1609,8 +1581,6 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "orphanCleanupScanning" to "جارٍ فحص البيانات المحفوظة… %d%%",
     "orphanCleanupNoData" to "لم يتم العثور على بيانات يتيمة",
     "orphanCleanupComplete" to "تم تنظيف %d من العناصر اليتيمة",
-    "lyricsShakeEffect" to "تأثير اهتزاز خفيف",
-    "lyricsShakeEffectDescription" to "يهتز كل حرف في السطر النشط من كلمات الأغنية بشكل مستقل",
     "home" to "الرئيسية",
     "featuredSongs" to "أغاني مميزة",
     "recentlyPlayed" to "تم تشغيلها مؤخراً",
@@ -1673,9 +1643,8 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "search" to "بحث",
     "editMusic" to "تحرير الموسيقى",
     "editPlaylist" to "تحرير القائمة",
-    "pinPlaylist" to "تثبيت في الأعلى",
-    "unpinPlaylist" to "إلغاء التثبيت",
-    "pinnedPlaylistsFull" to "يمكن تثبيت 3 قوائم كحد أقصى",
+    "favoritePlaylist" to "إضافة إلى المفضلة",
+    "unfavoritePlaylist" to "إزالة من المفضلة",
     "alphabetical" to "أبجدي",
     "timeAdded" to "وقت الإضافة",
     "customOrder" to "مخصص",
@@ -1704,7 +1673,6 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "clearSearch" to "مسح البحث",
     "addLyricsFromFile" to "إضافة كلمات من ملف",
     "downloadLyrics" to "تحميل الكلمات",
-    "pinnedPlaylists" to "المثبتة",
     "removeFromPlaylist" to "إزالة من القائمة",
     "totalListeningDescription" to "إجمالي وقت الاستماع باستخدام Lambda Player",
     "hourShort" to "س",

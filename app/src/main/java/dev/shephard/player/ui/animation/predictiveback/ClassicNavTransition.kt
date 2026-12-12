@@ -30,7 +30,8 @@ private val ClassicScalePop: NavTransition = object : NavTransition {
 
     override val motion: NavMotion = ClassicScaleMotion
 
-    override fun scrimFraction(scope: NavTransitionScope): Float = 1f // solid black/white background for classic
+    // Keep the previous page (including its background) visible underneath the scaled page.
+    override fun scrimFraction(scope: NavTransitionScope): Float = 0f
 
     override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier {
         val zIndex = if (scope.relativeDepth > 0f) 1f else 0f
