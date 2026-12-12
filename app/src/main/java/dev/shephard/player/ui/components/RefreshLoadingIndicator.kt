@@ -16,6 +16,10 @@ import dev.shephard.player.ui.i18n.LocalStrings
  * Miuix exposes its indicator through PullToRefresh; Material 3 provides the matching
  * expressive loading indicator from its pull-to-refresh components.
  */
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
 @Composable
 fun RefreshLoadingIndicator(
     useMiuix: Boolean,
