@@ -186,14 +186,10 @@ fun MusicScreenM3(
                     }
                 }
                 isLoading && tracks.isEmpty() -> {
-                    val initialRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-                    Box(Modifier.fillMaxSize()) {
-                        androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
-                            state = initialRefreshState,
-                            isRefreshing = true,
-                            modifier = Modifier.align(Alignment.Center),
-                        )
-                    }
+                    dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                        useMiuix = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 hasScanned && tracks.isEmpty() -> {
                     Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {

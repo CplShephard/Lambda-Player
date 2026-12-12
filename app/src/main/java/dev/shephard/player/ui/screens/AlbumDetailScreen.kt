@@ -18,33 +18,39 @@ fun AlbumDetailScreen(albumId: Long, albumName: String, artist: String, useMiuix
     player: PlayerViewModel, onBack: () -> Unit, coverTransitionKey: String = albumCoverTransitionKey(albumId, albumName, artist),
     library: LibraryViewModel = viewModel()) {
     val all by library.tracks.collectAsState()
+    val isLibraryLoading by library.isLoading.collectAsState()
+    val hasScanned by library.hasScanned.collectAsState()
     val strings = LocalStrings.current
     LaunchedEffect(library) { library.ensureTracksLoaded() }
     // Filter on Default dispatcher to avoid jank when library is large (like playlists).
-    val songs by produceState(initialValue = emptyList<AudioTrack>(), all, albumId, albumName, artist) {
+    val songs by produceState<List<AudioTrack>?>(null, all, albumId, albumName, artist) {
         value = with(kotlinx.coroutines.Dispatchers.Default) {
             if (albumId > 0L) all.filter { it.albumId == albumId }
             else all.filter { it.album.equals(albumName, ignoreCase = true) && it.artist.equals(artist, ignoreCase = true) }
         }
     }
-    val album = remember(albumName, songs) {
-        LocalPlaylist(name = albumName, trackIds = songs.map { it.id },
-            coverUri = songs.firstOrNull()?.albumArtUri?.toString(), createdAt = 0L)
+    val isLoading = songs == null || (isLibraryLoading && !hasScanned)
+    val albumTracks = songs.orEmpty()
+    val album = remember(albumName, albumTracks) {
+        LocalPlaylist(name = albumName, trackIds = albumTracks.map { it.id },
+            coverUri = albumTracks.firstOrNull()?.albumArtUri?.toString(), createdAt = 0L)
     }
     var optionTrack by remember { mutableStateOf<AudioTrack?>(null) }
     var editTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    val playAll: () -> Unit = { if (songs.isNotEmpty()) player.setQueueAndPlay(songs, 0, albumName) }
-    val remix: () -> Unit = { if (songs.isNotEmpty()) player.setQueueAndPlayRemixed(songs, albumName) }
+    val playAll: () -> Unit = { if (albumTracks.isNotEmpty()) player.setQueueAndPlay(albumTracks, 0, albumName) }
+    val remix: () -> Unit = { if (albumTracks.isNotEmpty()) player.setQueueAndPlayRemixed(albumTracks, albumName) }
     val onTrack: (List<AudioTrack>, Int) -> Unit = { tracks, index -> player.setQueueAndPlay(tracks, index, albumName) }
     if (useMiuix) PlaylistDetailView(
-        playlist = album, allTracks = all, plTracks = songs, strings = strings, onBack = onBack,
+        playlist = album, allTracks = all, plTracks = albumTracks, strings = strings, onBack = onBack,
         coverTransitionKey = coverTransitionKey,
+        isLoading = isLoading,
         menuChoices = listOf(Triple(strings.play, false, playAll), Triple(strings.remix, false, remix)),
         onTrackClick = onTrack, onPlayAll = playAll, onPlayRemix = remix,
         onRemoveTrack = {}, onTrackOptions = { optionTrack = it }, onAddTracks = {}, isAlbum = true)
     else dev.shephard.player.ui.screens.m3.M3PlaylistDetail(
-        playlist = album, allTracks = all, plTracks = songs, strings = strings, onBack = onBack,
+        playlist = album, allTracks = all, plTracks = albumTracks, strings = strings, onBack = onBack,
         coverTransitionKey = coverTransitionKey,
+        isLoading = isLoading,
         onTrackClick = onTrack, onPlayAll = playAll, onPlayRemix = remix,
         onRemoveTrack = {}, onTrackOptions = { optionTrack = it }, isAlbum = true)
     optionTrack?.let { track ->

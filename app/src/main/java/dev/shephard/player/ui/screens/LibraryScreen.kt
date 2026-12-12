@@ -56,7 +56,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -102,11 +101,11 @@ fun LibraryScreen(
     val playlistLayout by prefs.playlistsLayout.collectAsState(initial = dev.shephard.player.player.LayoutMode.LIST)
     val albumLayout by prefs.albumsLayout.collectAsState(initial = dev.shephard.player.player.LayoutMode.LIST)
     val refreshing by libraryViewModel.isLoading.collectAsState()
+    val hasScanned by libraryViewModel.hasScanned.collectAsState()
     val miuixPullRefreshState = top.yukonga.miuix.kmp.basic.rememberPullToRefreshState()
     val m3PullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     val m3RefreshOffsetPx = with(LocalDensity.current) { 72.dp.toPx() }
     var manualRefreshIndicator by remember { mutableStateOf(false) }
-    var miuixRefreshSuccess by remember { mutableStateOf(false) }
     val songSort by prefs.librarySongSort.collectAsState(initial = 0)
     val sortDescending by prefs.librarySortDescending.collectAsState(initial = false)
     val folderFilter by prefs.libraryFolderFilter.collectAsState(initial = "")
@@ -366,31 +365,22 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
             if (!permission.hasPermission) permission.requestPermission()
             else if (!manualRefreshIndicator && !refreshing) {
                 manualRefreshIndicator = true
-                miuixRefreshSuccess = false
-                val startedAt = android.os.SystemClock.elapsedRealtime()
                 libraryViewModel.refreshTracks() // Publish scan results immediately; delay only the indicator.
                 scope.launch {
-                    if (useMiuix) {
-                        // Wait for the real scan to finish, while retaining the existing minimum
-                        // indicator time. The native Miuix success animation lasts 200ms; follow
-                        // it with an extra one-second, localized success label.
-                        libraryViewModel.isLoading.first { it }
-                        libraryViewModel.isLoading.first { !it }
-                        val minimumRemaining = 1400L - (android.os.SystemClock.elapsedRealtime() - startedAt)
-                        if (minimumRemaining > 0L) delay(minimumRemaining)
-                        manualRefreshIndicator = false
-                        delay(220L)
-                        miuixRefreshSuccess = true
-                        delay(1000L)
-                        miuixRefreshSuccess = false
-                    } else {
-                        delay(1400L)
-                        manualRefreshIndicator = false
-                    }
+                    delay(1400L)
+                    manualRefreshIndicator = false
                 }
             }
         }
-        if (useMiuix) {
+        val firstLibraryLoad = permission.hasPermission && !hasScanned && refreshing && tracks.isEmpty()
+        if (firstLibraryLoad) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                    useMiuix = useMiuix,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else if (useMiuix) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 top.yukonga.miuix.kmp.basic.PullToRefresh(
                     isRefreshing = refreshing || manualRefreshIndicator,
@@ -405,34 +395,6 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
                     ),
                     content = pagerContent,
                 )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = miuixRefreshSuccess,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = androidx.compose.animation.fadeIn(tween(160)),
-                    exit = androidx.compose.animation.fadeOut(tween(180)),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .padding(top = 8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        dev.shephard.player.ui.miuix.Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            tint = MiuixAppTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        dev.shephard.player.ui.miuix.Text(
-                            text = strings.refreshComplete,
-                            style = MiuixAppTheme.typography.bodyMedium,
-                            color = MiuixAppTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
             }
         } else {
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(

@@ -37,6 +37,7 @@ import dev.shephard.player.ui.screens.lyricsAutoSearchLabel
 import dev.shephard.player.ui.screens.volumeNormalizationLabel
 import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.m3.M3LibraryPill
+import dev.shephard.player.ui.components.m3.LineageSortingChip
 import dev.shephard.player.ui.components.m3.m3ItemCardColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,8 +53,6 @@ import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.twotone.LinearScale
 import androidx.compose.material.icons.twotone.SpeakerGroup
 import androidx.compose.material.icons.twotone.SwapHoriz
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -660,21 +659,6 @@ fun StatsScreenM3(
                     state = m3TopBarState,
                     title = { Text(strings.statsTitle) },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backContentDescription) } },
-                    actions = {
-                        androidx.compose.foundation.layout.Box {
-                            var expanded by remember { androidx.compose.runtime.mutableStateOf(false) }
-                            IconButton(onClick = { expanded = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Top count") }
-                            androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                listOf(10, 20, 30).forEach { count ->
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Top $count") },
-                                        onClick = { expanded = false; scope.launch { prefs.setStatsTopCount(count) } },
-                                        leadingIcon = if (topCount == count) ({ Icon(Icons.Filled.Check, null) }) else null
-                                    )
-                                }
-                            }
-                        }
-                    },
                     colors = m3TopBarColors(),
                 )
             },
@@ -711,7 +695,17 @@ fun StatsScreenM3(
             }
 
             Text(formatListeningTimeM3Lineage(snapshot.summary.totalListenedMs, strings), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            Text("Top $topCount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 20, 30).forEach { count ->
+                    LineageSortingChip(
+                        label = "Top $count",
+                        selected = topCount == count,
+                        onClick = {
+                            if (topCount != count) scope.launch { prefs.setStatsTopCount(count) }
+                        },
+                    )
+                }
+            }
 
                     }
                 }

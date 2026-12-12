@@ -126,6 +126,7 @@ internal fun M3PlaylistDetail(
     onChangeSort: (String) -> Unit = {},
     isHomeSimplified: Boolean = false,
     isAlbum: Boolean = false,
+    isLoading: Boolean = false,
     coverTransitionKey: String? = null,
 ) {
     val context = LocalContext.current
@@ -483,13 +484,22 @@ internal fun M3PlaylistDetail(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (displayTracks.isEmpty()) {
-                        item(key = "empty") {
-                            Text(
-                                text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
+                        item(key = if (isLoading) "loading" else "empty") {
+                            if (isLoading) {
+                                Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                                    dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                                        useMiuix = false,
+                                        modifier = Modifier.size(96.dp),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            }
                         }
                     } else if (customOrder) {
                         itemsIndexed(reorderItems, key = { _, track -> track.id }) { index, track ->
@@ -624,13 +634,22 @@ internal fun M3PlaylistDetail(
             }
 
             if (displayTracks.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
-                    )
+                item(key = if (isLoading) "loading" else "empty") {
+                    if (isLoading) {
+                        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                            dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                                useMiuix = false,
+                                modifier = Modifier.size(96.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+                        )
+                    }
                 }
             } else if (customOrder) {
                 itemsIndexed(reorderItems, key = { _, t -> t.id }) { i, t ->

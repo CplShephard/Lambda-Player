@@ -746,22 +746,10 @@ private fun PermissionRequest(onRequest: () -> Unit) {
 
 @Composable
 private fun LoadingState() {
-    val strings = LocalStrings.current
-    val refreshState = top.yukonga.miuix.kmp.basic.rememberPullToRefreshState()
-    top.yukonga.miuix.kmp.basic.PullToRefresh(
-        isRefreshing = true,
-        onRefresh = {},
+    dev.shephard.player.ui.components.RefreshLoadingIndicator(
+        useMiuix = true,
         modifier = Modifier.fillMaxSize(),
-        pullToRefreshState = refreshState,
-        refreshTexts = listOf(
-            strings.pullToRefresh,
-            strings.releaseToRefresh,
-            strings.refreshing,
-            strings.refreshComplete,
-        ),
-    ) {
-        Box(Modifier.fillMaxSize())
-    }
+    )
 }
 
 @Composable

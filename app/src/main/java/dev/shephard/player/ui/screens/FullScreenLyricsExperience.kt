@@ -5,6 +5,8 @@
 package dev.shephard.player.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
@@ -12,19 +14,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import dev.shephard.player.player.RepeatMode
-import dev.shephard.player.ui.components.BouncyIconButton
-import dev.shephard.player.ui.components.MinimalSeekBar
-import dev.shephard.player.ui.components.MiuixPlayPauseButton
-import dev.shephard.player.ui.components.m3.M3WavySlider
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import dev.shephard.player.ui.components.FetchLyricsDialog
+import dev.shephard.player.ui.components.MiuixFetchLyricsDialog
+import dev.shephard.player.ui.components.RefreshLoadingIndicator
 import dev.shephard.player.ui.components.m3.M3SearchField
 import dev.shephard.player.ui.components.m3.M3LibraryPill
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,14 +67,10 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -144,7 +135,6 @@ fun FullScreenLyricsExperience(
     val progress by playerViewModel.progress.collectAsState()
     val searchState by playerViewModel.lyricsSearchState.collectAsState()
     val syncOffsetMs by playerViewModel.lyricsSyncOffsetMs.collectAsState()
-    val isRemixed by playerViewModel.isRemixed.collectAsState()
     val context = LocalContext.current
     val preferences = remember(context) { PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
@@ -155,6 +145,7 @@ fun FullScreenLyricsExperience(
     val skipLyricsPrompt by preferences.lyricsSkipSearchPrompt.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val lyricsListState = rememberLazyListState()
+    val fullScreenLyricsListState = rememberLazyListState()
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val searchListState = rememberLazyListState()
@@ -169,12 +160,13 @@ fun FullScreenLyricsExperience(
     LaunchedEffect(savedBlurStrength) { blurStrength = savedBlurStrength.coerceIn(0f, 64f) }
 
     var showSearch by remember { mutableStateOf(false) }
+    var showLyricsPrompt by remember { mutableStateOf(false) }
+    var showFullScreenLyrics by remember { mutableStateOf(false) }
     // Preserve the visible results while the search panel fades out after selection.
     var lastSearchForExit by remember { mutableStateOf(searchState) }
     androidx.compose.runtime.SideEffect {
         if (showSearch && !searchState.autoApplied) lastSearchForExit = searchState
     }
-    val promptedTracks = remember { mutableSetOf<Long>() }
     var showSettings by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
     var isEditing by remember { mutableStateOf(false) }
@@ -182,7 +174,6 @@ fun FullScreenLyricsExperience(
     var searchQuery by remember(track?.id) {
         mutableStateOf(track?.title.orEmpty())
     }
-    var seekFraction by remember { mutableStateOf<Float?>(null) }
 
     val synced = state.syncedLyrics
     LaunchedEffect(transLang, synced) {
@@ -213,11 +204,6 @@ fun FullScreenLyricsExperience(
             high
         }
     }
-    val durationMs = progress.durationMs.coerceAtLeast(0L)
-    val displayedFraction = seekFraction ?: if (durationMs > 0L) {
-        (progress.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else 0f
-
     // Keep word timings and same-timestamp translations when editing or exporting lyrics.
     val editSource = remember(state.lyrics, synced) {
         if (synced.isNotEmpty()) {
@@ -230,27 +216,47 @@ fun FullScreenLyricsExperience(
 
     LaunchedEffect(track?.id) {
         searchQuery = track?.title.orEmpty()
+        showSearch = false
+        showLyricsPrompt = false
         playerViewModel.clearLyricsSearch()
     }
 
-    // Decide only after saved, embedded and automatic lyrics have finished loading.
-    // Missing lyrics stay inline instead of interrupting playback with a popup.
-    LaunchedEffect(track?.id, state.lyricsLoading, state.lyrics, skipLyricsPrompt, showSearch) {
+    // Wait for saved, embedded and automatic lyrics before asking whether to search.
+    LaunchedEffect(
+        track?.id,
+        state.lyricsLoading,
+        state.lyricsAutoSearchLoading,
+        state.lyrics,
+        synced,
+        skipLyricsPrompt,
+        showSearch,
+        showLyricsPrompt,
+    ) {
         val current = track
-        if (current != null && skipLyricsPrompt != null && !state.lyricsLoading && !showSearch && current.id !in promptedTracks) {
-            promptedTracks.add(current.id)
-            if (state.lyrics.isEmpty() && skipLyricsPrompt != true) {
-                playerViewModel.clearLyricsSearch()
+        if (
+            current != null && skipLyricsPrompt != null &&
+            !state.lyricsLoading && !state.lyricsAutoSearchLoading &&
+            !showSearch && !showLyricsPrompt &&
+            playerViewModel.consumeFirstLyricsSearchPrompt(current.id)
+        ) {
+            if (state.lyrics.isEmpty() && synced.isEmpty() && skipLyricsPrompt != true) {
+                showLyricsPrompt = true
             } else if (playerViewModel.consumeFirstLyricsOpenSearch()) {
                 showSearch = true
                 playerViewModel.searchLyrics(current.title)
             }
         }
     }
-    LaunchedEffect(searchState.autoApplied) {
-        if (searchState.autoApplied && showSearch) {
+    LaunchedEffect(searchState.autoApplied, showSearch, showLyricsPrompt) {
+        if (searchState.autoApplied && (showSearch || showLyricsPrompt)) {
             showSearch = false
+            showLyricsPrompt = false
             playerViewModel.clearLyricsSearch()
+        }
+    }
+    LaunchedEffect(showFullScreenLyrics, activeIndex, autoScroll, track?.id) {
+        if (showFullScreenLyrics && autoScroll && synced.isNotEmpty() && activeIndex >= 0) {
+            fullScreenLyricsListState.animateScrollToItem(activeIndex.coerceIn(synced.indices))
         }
     }
 
@@ -283,13 +289,6 @@ fun FullScreenLyricsExperience(
             } else {
                 lyricsListState.animateScrollToItem(index = targetIndex, scrollOffset = -desiredOffset.toInt())
             }
-        }
-    }
-
-    LaunchedEffect(progress.positionMs, durationMs) {
-        if (seekFraction != null && durationMs > 0L) {
-            val heldMs = (seekFraction!! * durationMs).toLong()
-            if (abs(heldMs - progress.positionMs) < 1_200L) seekFraction = null
         }
     }
 
@@ -333,6 +332,11 @@ fun FullScreenLyricsExperience(
                 titleStyle = titleStyle,
                 bodyStyle = textStyle,
                 onOptions = { showOptions = true },
+                onFullScreen = if (showSearch || isEditing || (state.lyrics.isEmpty() && synced.isEmpty())) {
+                    null
+                } else {
+                    { showFullScreenLyrics = true }
+                },
                 onSaveEdit = if (isEditing) ({
                     if (editText != editSource) playerViewModel.setManualLyricsText(editText)
                     isEditing = false
@@ -516,7 +520,10 @@ fun FullScreenLyricsExperience(
                         )
                         if (searchState.isLoading) {
                             Spacer(Modifier.height(14.dp))
-                            CircularProgressIndicator(color = primary, modifier = Modifier.size(26.dp), strokeWidth = 2.dp)
+                            RefreshLoadingIndicator(
+                                useMiuix = useMiuix,
+                                modifier = Modifier.size(72.dp),
+                            )
                         }
                     }
                 }
@@ -634,32 +641,79 @@ fun FullScreenLyricsExperience(
               }
             }
 
-                LyricsPlaybackControls(
-                isPlaying = state.isPlaying,
-                progressMs = progress.positionMs,
-                durationMs = durationMs,
-                seekFraction = displayedFraction,
-                primary = primary,
-                textStyle = textStyle,
-                onSeekChange = { fraction ->
-                    seekFraction = fraction
-                    if (durationMs > 0L) playerViewModel.onSeekPreview((fraction * durationMs).toLong())
-                },
-                onSeekFinished = {
-                    val fraction = seekFraction ?: displayedFraction
-                    if (durationMs > 0L) playerViewModel.onSeekCommit((fraction * durationMs).toLong())
-                },
-                useMiuix = useMiuix,
-                // Both Now Playing and lyrics use the same queue remix state and action.
-                shuffleActive = isRemixed,
-                onShuffle = playerViewModel::remixQueue,
-                repeatMode = state.repeatMode,
-                onRepeat = playerViewModel::cycleRepeatMode,
-                onPrevious = playerViewModel::skipToPrevious,
-                onPlayPause = playerViewModel::togglePlayPause,
-                onNext = playerViewModel::skipToNext,
-                strings = strings,
+
+        }
+
+        if (showLyricsPrompt) {
+            if (useMiuix) {
+                MiuixFetchLyricsDialog(
+                    song = track,
+                    dontShowAgain = skipLyricsPrompt == true,
+                    onDontShowAgainChange = { value -> scope.launch { preferences.setLyricsSkipSearchPrompt(value) } },
+                    onSearch = { forcePickResults ->
+                        showLyricsPrompt = false
+                        showSearch = true
+                        playerViewModel.searchLyrics(searchQuery, autoApply = !forcePickResults)
+                    },
+                    onImport = {
+                        showLyricsPrompt = false
+                        importLauncher.launch(arrayOf("*/*", "text/*", "text/plain", "application/octet-stream", "application/x-lrc", "text/lrc", "text/x-lrc", "application/ttml+xml", "application/xml"))
+                    },
+                    onDismiss = {
+                        showLyricsPrompt = false
+                        playerViewModel.clearLyricsSearch()
+                    },
                 )
+            } else {
+                FetchLyricsDialog(
+                    uiState = searchState,
+                    currentSong = track,
+                    dontShowAgain = skipLyricsPrompt == true,
+                    onDontShowAgainChange = { value -> scope.launch { preferences.setLyricsSkipSearchPrompt(value) } },
+                    onConfirm = { forcePickResults ->
+                        playerViewModel.searchLyrics(searchQuery, autoApply = !forcePickResults)
+                    },
+                    onPickResult = { result ->
+                        playerViewModel.selectLyricsSearchResult(result)
+                        showLyricsPrompt = false
+                    },
+                    onManualSearch = { title, artist ->
+                        val query = listOfNotNull(title.takeIf(String::isNotBlank), artist?.takeIf(String::isNotBlank))
+                            .joinToString(" ")
+                        searchQuery = query
+                        playerViewModel.searchLyrics(query)
+                    },
+                    onDismiss = {
+                        showLyricsPrompt = false
+                        playerViewModel.clearLyricsSearch()
+                    },
+                    onImport = {
+                        showLyricsPrompt = false
+                        importLauncher.launch(arrayOf("*/*", "text/*", "text/plain", "application/octet-stream", "application/x-lrc", "text/lrc", "text/x-lrc", "application/ttml+xml", "application/xml"))
+                    },
+                )
+            }
+        }
+
+        if (showFullScreenLyrics) {
+            val fullscreenBackground = if (useMiuix) MiuixAppTheme.colorScheme.background else MaterialTheme.colorScheme.surface
+            val fullscreenForeground = if (useMiuix) MiuixAppTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface
+            FullscreenLyricsDialog(
+                title = track?.title.orEmpty(),
+                artist = track?.artist.orEmpty(),
+                lyrics = state.lyrics,
+                syncedLyrics = synced,
+                activeIndex = activeIndex,
+                positionMs = smoothPositionMs.longValue - syncOffsetMs,
+                showTranslation = showTranslation,
+                textStyle = textStyle,
+                foreground = fullscreenForeground,
+                background = fullscreenBackground,
+                listState = fullScreenLyricsListState,
+                onSeek = { timeMs -> playerViewModel.seekTo((timeMs + syncOffsetMs).coerceAtLeast(0)) },
+                onDismiss = { showFullScreenLyrics = false },
+                strings = strings,
+            )
         }
     }
 }
@@ -671,6 +725,7 @@ private fun LyricsHeader(
     titleStyle: TextStyle,
     bodyStyle: TextStyle,
     onOptions: () -> Unit,
+    onFullScreen: (() -> Unit)?,
     onSaveEdit: (() -> Unit)?,
     strings: dev.shephard.player.ui.i18n.Strings,
 ) {
@@ -680,7 +735,123 @@ private fun LyricsHeader(
             BasicText(subtitle, style = bodyStyle.copy(color = LocalLyricsForeground.current.copy(alpha = .7f), fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onSaveEdit != null) LyricsIconButton(Icons.Filled.Check, strings.lyricsSave, onSaveEdit)
+        if (onFullScreen != null) LyricsIconButton(Icons.Filled.Fullscreen, strings.lyrics, onFullScreen)
         LyricsIconButton(Icons.Filled.MoreVert, strings.lyricsOptions, onOptions)
+    }
+}
+
+@Composable
+private fun FullscreenLyricsDialog(
+    title: String,
+    artist: String,
+    lyrics: List<String>,
+    syncedLyrics: List<SyncedLyricLine>,
+    activeIndex: Int,
+    positionMs: Long,
+    showTranslation: Boolean,
+    textStyle: TextStyle,
+    foreground: Color,
+    background: Color,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onSeek: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    strings: dev.shephard.player.ui.i18n.Strings,
+) {
+    CompositionLocalProvider(LocalLyricsForeground provides foreground) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(background)
+                    .padding(horizontal = 20.dp)
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        BasicText(
+                            title.ifBlank { strings.lyrics },
+                            style = MaterialTheme.typography.titleLarge.copy(color = foreground, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(
+                            artist,
+                            style = textStyle.copy(color = foreground.copy(alpha = .7f), fontSize = 12.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    LyricsIconButton(Icons.Filled.Close, strings.close, onDismiss)
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(top = 24.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (syncedLyrics.isNotEmpty()) {
+                        itemsIndexed(syncedLyrics, key = { index, line -> "fullscreen_${line.timeMs}_$index" }) { index, line ->
+                            val isActive = index == activeIndex
+                            val lineColor = if (isActive) foreground else foreground.copy(alpha = .66f)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { onSeek(line.timeMs) }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                            ) {
+                                SyncedLyricText(
+                                    text = line.text,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = textStyle.copy(color = lineColor, fontSize = 25.sp, lineHeight = 34.sp),
+                                    karaokeLine = if (isActive && line.words.isNotEmpty()) line else null,
+                                    positionMs = positionMs,
+                                    karaokeColor = foreground,
+                                )
+                                if (showTranslation && !line.translation.isNullOrBlank()) {
+                                    SyncedLyricText(
+                                        text = line.translation,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        style = textStyle.copy(
+                                            color = lineColor.copy(alpha = lineColor.alpha * .78f),
+                                            fontSize = 18.sp,
+                                            lineHeight = 25.sp,
+                                        ),
+                                        karaokeLine = null,
+                                        positionMs = positionMs,
+                                        karaokeColor = foreground,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (lyrics.isNotEmpty()) {
+                        itemsIndexed(lyrics, key = { index, line -> "fullscreen_plain_${index}_$line" }) { _, line ->
+                            BasicText(
+                                text = line,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                style = textStyle.copy(color = foreground, fontSize = 25.sp, lineHeight = 34.sp),
+                            )
+                        }
+                    } else {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(top = 120.dp), contentAlignment = Alignment.Center) {
+                                BasicText(
+                                    strings.noLyricsFound,
+                                    style = textStyle.copy(color = foreground.copy(alpha = .75f), fontSize = 18.sp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1029,9 +1200,10 @@ private fun LyricsSearchPanel(
             label = "lyricsSearchResultsFade",
         ) { page ->
             when (page) {
-                "loading" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = primary, modifier = Modifier.size(32.dp), strokeWidth = 2.dp)
-                }
+                "loading" -> RefreshLoadingIndicator(
+                    useMiuix = useMiuix,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 "empty" -> Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
                     BasicText(
                         text = if (error == "network") strings.lyricsSearchFailed else strings.noSearchResults,
@@ -1091,217 +1263,6 @@ private fun LyricsSearchResultCard(
             if (result.syncedLyrics?.let { isWordByWordLyrics(it) } == true) LyricsPill("word-by-word", primary, selected = true, onClick = onClick)
             if (result.instrumental) LyricsPill("Instrumental", primary, selected = false, onClick = onClick)
         }
-    }
-}
-
-@Composable
-private fun LyricsPlaybackControls(
-    isPlaying: Boolean,
-    progressMs: Long,
-    durationMs: Long,
-    seekFraction: Float,
-    primary: Color,
-    textStyle: TextStyle,
-    useMiuix: Boolean,
-    shuffleActive: Boolean,
-    repeatMode: RepeatMode,
-    onSeekChange: (Float) -> Unit,
-    onSeekFinished: () -> Unit,
-    onShuffle: () -> Unit,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onRepeat: () -> Unit,
-    strings: dev.shephard.player.ui.i18n.Strings,
-) {
-    val foreground = LocalLyricsForeground.current
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp)) {
-        if (useMiuix) {
-            // Same progress bar as the MIUIX Now Playing sheet.
-            MinimalSeekBar(
-                progress = seekFraction,
-                onSeekPreview = onSeekChange,
-                onSeekFinished = { fraction ->
-                    onSeekChange(fraction)
-                    onSeekFinished()
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                trackHeight = 6.dp,
-                expandOnPress = true,
-                activeColor = Color.White,
-                inactiveColor = Color.White.copy(alpha = 0.3f),
-            )
-        } else {
-            // Same wavy progress slider as the M3 Now Playing sheet.
-            M3WavySlider(
-                value = { seekFraction },
-                onValueChange = onSeekChange,
-                onValueCommit = { fraction ->
-                    onSeekChange(fraction)
-                    onSeekFinished()
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                enabled = durationMs > 0L,
-                isPlaying = isPlaying,
-                activeTrackColor = primary,
-                inactiveTrackColor = foreground.copy(alpha = 0.25f),
-                thumbColor = primary,
-                semanticsLabel = strings.playbackPosition,
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(formatLyricsDuration(if (durationMs > 0L) (seekFraction * durationMs).toLong() else progressMs), style = textStyle.copy(color = foreground.copy(alpha = 0.68f), fontSize = 12.sp))
-            BasicText(formatLyricsDuration(durationMs), style = textStyle.copy(color = foreground.copy(alpha = 0.68f), fontSize = 12.sp))
-        }
-        if (useMiuix) {
-            LyricsMiuixTransport(
-                isPlaying = isPlaying,
-                shuffleActive = shuffleActive,
-                repeatMode = repeatMode,
-                primary = primary,
-                onShuffle = onShuffle,
-                onPrevious = onPrevious,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onRepeat = onRepeat,
-                strings = strings,
-            )
-        } else {
-            LyricsM3Transport(
-                isPlaying = isPlaying,
-                shuffleActive = shuffleActive,
-                repeatMode = repeatMode,
-                onShuffle = onShuffle,
-                onPrevious = onPrevious,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onRepeat = onRepeat,
-                strings = strings,
-            )
-        }
-    }
-}
-
-/** Transport row of the MIUIX Now Playing sheet: remix, previous, play/pause, next, repeat. */
-@Composable
-private fun LyricsMiuixTransport(
-    isPlaying: Boolean,
-    shuffleActive: Boolean,
-    repeatMode: RepeatMode,
-    primary: Color,
-    onShuffle: () -> Unit,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onRepeat: () -> Unit,
-    strings: dev.shephard.player.ui.i18n.Strings,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, start = 12.dp, end = 12.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BouncyIconButton(
-            onClick = onShuffle,
-            icon = Icons.Filled.Shuffle,
-            contentDescription = strings.remix,
-            tint = if (shuffleActive) primary else Color.White,
-            iconSize = 28.dp,
-        )
-        BouncyIconButton(
-            onClick = onPrevious,
-            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
-            contentDescription = strings.previous,
-            tint = Color.White,
-            iconSize = 36.dp,
-        )
-        MiuixPlayPauseButton(
-            isPlaying = isPlaying,
-            onClick = onPlayPause,
-            playDescription = strings.play,
-            pauseDescription = strings.pause,
-            tint = Color.White,
-        )
-        BouncyIconButton(
-            onClick = onNext,
-            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
-            contentDescription = strings.next,
-            tint = Color.White,
-            iconSize = 36.dp,
-        )
-        BouncyIconButton(
-            onClick = onRepeat,
-            icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            contentDescription = strings.repeat,
-            tint = if (repeatMode != RepeatMode.OFF) primary else Color.White,
-            iconSize = 28.dp,
-        )
-    }
-}
-
-/** Transport row of the M3 Now Playing sheet: shuffle, tonal previous/next, filled play, repeat. */
-@Composable
-private fun LyricsM3Transport(
-    isPlaying: Boolean,
-    shuffleActive: Boolean,
-    repeatMode: RepeatMode,
-    onShuffle: () -> Unit,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onRepeat: () -> Unit,
-    strings: dev.shephard.player.ui.i18n.Strings,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
-            icon = Icons.Filled.Shuffle, description = strings.remix,
-            active = shuffleActive, onClick = onShuffle,
-        )
-        FilledTonalIconButton(
-            onClick = onPrevious,
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-        ) {
-            Icon(Icons.Filled.SkipPrevious, strings.previous, modifier = Modifier.size(28.dp))
-        }
-        FilledIconButton(
-            onClick = onPlayPause,
-            modifier = Modifier.size(72.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ),
-        ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                contentDescription = if (isPlaying) strings.pause else strings.play,
-                modifier = Modifier.size(36.dp),
-            )
-        }
-        FilledTonalIconButton(
-            onClick = onNext,
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-        ) {
-            Icon(Icons.Filled.SkipNext, strings.next, modifier = Modifier.size(28.dp))
-        }
-        dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
-            icon = if (repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-            description = strings.repeat, active = repeatMode != RepeatMode.OFF, onClick = onRepeat,
-        )
     }
 }
 

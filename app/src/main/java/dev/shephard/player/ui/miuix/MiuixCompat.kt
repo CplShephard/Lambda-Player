@@ -437,7 +437,6 @@ fun MiuixDeleteConfirmationDialog(
             if (confirmed) { confirmed = false; onConfirm() } else onDismiss()
         },
         title = title,
-        backgroundColor = MiuixAppTheme.colorScheme.surfaceVariant,
         content = {
             // Separate Android window: forward its predictive back gesture (see MiuixSpinnerRow).
             WindowNavigationEventBridge()
@@ -495,7 +494,6 @@ fun MiuixDialog(
     title: String,
     text: @Composable () -> Unit,
     buttons: @Composable () -> Unit,
-    backgroundColor: Color = MiuixAppTheme.colorScheme.surfaceVariant,
 ) {
     // Wrap the imperative `onDismissRequest` callback in a `show` state so we
     // can drive the imperative `WindowDialog` API while keeping the existing
@@ -507,7 +505,6 @@ fun MiuixDialog(
         onDismissRequest = { show = false },
         onDismissFinished = onDismissRequest,
         title = title,
-        backgroundColor = backgroundColor,
         content = {
             // Separate Android window: forward its predictive back gesture (see MiuixSpinnerRow).
             WindowNavigationEventBridge()

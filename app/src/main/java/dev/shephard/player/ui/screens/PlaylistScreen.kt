@@ -1185,6 +1185,7 @@ internal fun PlaylistDetailView(
     onChangeSort: (String) -> Unit = {},
     isHomeSimplified: Boolean = false,
     isAlbum: Boolean = false,
+    isLoading: Boolean = false,
     coverTransitionKey: String? = null,
 ) {
     val topBarState = dev.shephard.player.ui.components.rememberCollapsingTopBarState()
@@ -1344,12 +1345,21 @@ internal fun PlaylistDetailView(
                 ) {
                     if (displayTracks.isEmpty()) {
                         item {
-                            Text(
-                                text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
-                                style = MiuixAppTheme.typography.bodyMedium,
-                                color = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
+                            if (isLoading) {
+                                Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                                    dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                                        useMiuix = true,
+                                        modifier = Modifier.size(96.dp),
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
+                                    style = MiuixAppTheme.typography.bodyMedium,
+                                    color = MiuixAppTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 16.dp),
+                                )
+                            }
                         }
                     } else if (playlist.sortMode == "custom" && !playlist.isSystem && !isHomeSimplified && !isAlbum) {
                         itemsIndexed(reorderItems, key = { _, track -> track.id }) { index, track ->
@@ -1525,12 +1535,21 @@ internal fun PlaylistDetailView(
 
             if (displayTracks.isEmpty()) {
                 item {
-                    Text(
-                        text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
-                        style = MiuixAppTheme.typography.bodyMedium,
-                        color = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    )
+                    if (isLoading) {
+                        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                            dev.shephard.player.ui.components.RefreshLoadingIndicator(
+                                useMiuix = true,
+                                modifier = Modifier.size(96.dp),
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = if (playlist.isSystem) "No liked songs yet" else "No tracks yet. Tap \"${strings.addTracks}\".",
+                            style = MiuixAppTheme.typography.bodyMedium,
+                            color = MiuixAppTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    }
                 }
             } else {
                 if (playlist.sortMode == "custom" && !playlist.isSystem && !isHomeSimplified && !isAlbum) {

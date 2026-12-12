@@ -127,6 +127,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Tracks whose lyrics were already opened once in ONLINE_FIRST mode. */
     private val openedLyricsTrackIds = mutableSetOf<Long>()
+    private val promptedLyricsTrackIds = mutableSetOf<Long>()
 
     private val _progress = MutableStateFlow(PlaybackProgress())
     val progress: StateFlow<PlaybackProgress> = _progress.asStateFlow()
@@ -1467,6 +1468,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefs.addLyricsOnlineOpenedTrackId(trackId) }
         return true
     }
+
+    /** Claims the missing-lyrics prompt once per track for this player session. */
+    fun consumeFirstLyricsSearchPrompt(trackId: Long): Boolean = promptedLyricsTrackIds.add(trackId)
 
     fun setLyricsAutoSearchMode(mode: LyricsAutoSearchMode) {
         viewModelScope.launch { prefs.setLyricsAutoSearchMode(mode) }

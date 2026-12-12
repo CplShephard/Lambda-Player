@@ -282,173 +282,167 @@ onDismiss: () -> Unit,
             strings = strings,
         )
         } else {
-            HorizontalPager(
-                state = lyricsPagerState,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 0,
-            ) { page ->
-                Column(
-                    modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
-                ) {
+            Column(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+            ) {
+                NowPlayingPageIndicator(
+                    currentPage = lyricsPagerState.currentPage,
+                    nowPlayingLabel = strings.nowPlaying,
+                    lyricsLabel = strings.lyrics,
+                    selectedColor = Color.White,
+                    unselectedColor = Color.Gray,
+                    onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
+                )
+                HorizontalPager(
+                    state = lyricsPagerState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    beyondViewportPageCount = 0,
+                ) { page ->
                     if (page == 0) {
-                        // Keep M3's centered sheet handle and left-aligned Now Playing heading.
-                        Box(
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 36.dp, height = 4.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                        Column(Modifier.fillMaxSize()) {
+                            Text(
+                                text = strings.nowPlaying,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                    }
-                    NowPlayingPageIndicator(
-                        currentPage = lyricsPagerState.currentPage,
-                        nowPlayingLabel = strings.nowPlaying,
-                        lyricsLabel = strings.lyrics,
-                        selectedColor = MaterialTheme.colorScheme.primary,
-                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                        onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
-                    )
-                    if (page == 0) {
-                        Text(
-                            text = strings.nowPlaying,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                androidx.compose.foundation.layout.BoxWithConstraints(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-                ) {
-                    val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
-                    if (state.queue.isNotEmpty()) {
-                        dev.shephard.player.ui.components.AlbumCarousel(
-                        queue = state.queue, currentIndex = state.currentQueueIndex,
-                        requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
-                        onSongSelected = playerViewModel::playQueueItemAbsolute,
-                        modifier = Modifier.fillMaxWidth().height(artHeight),
-                        placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
-                        placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    } else {
-                        Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(artHeight).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(64.dp))
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
+                                if (state.queue.isNotEmpty()) {
+                                    dev.shephard.player.ui.components.AlbumCarousel(
+                                        queue = state.queue,
+                                        currentIndex = state.currentQueueIndex,
+                                        requestedIndex = pendingCarouselIndex,
+                                        isPlaying = state.isPlaying,
+                                        onSongSelected = playerViewModel::playQueueItemAbsolute,
+                                        modifier = Modifier.fillMaxWidth().height(artHeight),
+                                        placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                } else {
+                                    Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.MusicNote,
+                                                null,
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(64.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 40.dp).padding(bottom = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = track?.title ?: "",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track?.artist ?: "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track?.album ?: "",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            val trackId = track?.id ?: -1L
+                            val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+                            Card(
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                                    .padding(horizontal = 24.dp).padding(bottom = 16.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    IconButton(onClick = { showQueue = true }, modifier = Modifier.size(48.dp)) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.QueueMusic,
+                                            strings.queue,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+                                            .combinedClickable(
+                                                onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
+                                                onLongClick = { showAddToPlaylist = true },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                            strings.likedSongs,
+                                            tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-
-                // Labels - margin 40dp bottom 20dp like Twelve
-                Column(
-                modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 40.dp)
-                .padding(bottom = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                    text = track?.title ?: "",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                    Text(
-                    text = track?.artist ?: "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                    Text(
-                    text = track?.album ?: "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                }
-
-                // Progress slider
-                M3NowPlayingProgressLineage(playerViewModel = playerViewModel, isPlaying = state.isPlaying)
-
-                dev.shephard.player.ui.components.m3.AnimatedPlaybackControls(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-                isPlayingProvider = { state.isPlaying },
-                onPrevious = playerViewModel::skipToPrevious,
-                onPlayPause = playerViewModel::togglePlayPause,
-                onNext = playerViewModel::skipToNext,
-                height = 80.dp,
-                pressAnimationSpec = androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                releaseDelay = 0L,
-            )
-                Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
-                    icon = Icons.Filled.Shuffle, description = strings.remix,
-                    active = isRemixed, onClick = playerViewModel::remixQueue,
-                )
-                    dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
-                    icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    description = strings.repeat, active = state.repeatMode != RepeatMode.OFF,
-                    onClick = playerViewModel::cycleRepeatMode,
-                )
-                }
-
-                // Bottom bar card - fixed colors and removed non-working buttons #3
-                Card(
-                modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp)
-                .align(Alignment.CenterHorizontally),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                ) {
-                    Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { showQueue = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.AutoMirrored.Filled.QueueMusic, strings.queue, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                        }
-                        val trackId = track?.id ?: -1L
-                        val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-                        Box(
-                        modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { if (trackId > 0) playerViewModel.toggleLike(trackId) }
-                        .combinedClickable(
-                        onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
-                        onLongClick = { showAddToPlaylist = true }
-                    ),
-                        contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                            if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            strings.likedSongs,
-                            tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
                     } else {
                         dev.shephard.player.ui.screens.FullScreenLyricsExperience(
                             playerViewModel = playerViewModel,
                             useMiuix = false,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+
+                M3NowPlayingProgressLineage(playerViewModel = playerViewModel, isPlaying = state.isPlaying)
+                dev.shephard.player.ui.components.m3.AnimatedPlaybackControls(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                    isPlayingProvider = { state.isPlaying },
+                    onPrevious = playerViewModel::skipToPrevious,
+                    onPlayPause = playerViewModel::togglePlayPause,
+                    onNext = playerViewModel::skipToNext,
+                    height = 80.dp,
+                    pressAnimationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    releaseDelay = 0L,
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
+                        icon = Icons.Filled.Shuffle,
+                        description = strings.remix,
+                        active = isRemixed,
+                        onClick = playerViewModel::remixQueue,
+                    )
+                    dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
+                        icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        description = strings.repeat,
+                        active = state.repeatMode != RepeatMode.OFF,
+                        onClick = playerViewModel::cycleRepeatMode,
+                    )
                 }
             }
         }
@@ -496,9 +490,6 @@ private fun M3LandscapeContent(
                 verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(modifier = Modifier.size(width = 36.dp, height = 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)))
-            }
             Text(
                 text = strings.nowPlaying,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),

@@ -9,7 +9,6 @@ package dev.shephard.player.theme
 enum class PredictiveBackAnimation(val value: String, val displayName: String) {
     AOSP("aosp", "AOSP"),
     MIUIX("miuix", "MIUIX"),
-    CLASSIC("ksu_classic", "Classic"),
     SCALE("scale", "Scale"),
     ;
 
