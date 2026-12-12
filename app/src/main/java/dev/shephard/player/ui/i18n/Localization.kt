@@ -206,6 +206,7 @@ class Strings internal constructor(private val texts: Map<String, String>) {
     val later: String get() = texts.getValue("later")
     val removeCover: String get() = texts.getValue("removeCover")
     val blurEffect: String get() = texts.getValue("blurEffect")
+    val fadeEffect: String get() = texts.getValue("fadeEffect")
     val blurEffectDescription: String get() = texts.getValue("blurEffectDescription")
     val layout: String get() = texts.getValue("layout")
     val themeMode: String get() = texts.getValue("themeMode")
@@ -531,6 +532,7 @@ private fun createEN(): Strings = Strings(mapOf(
     "later" to "Later",
     "removeCover" to "Remove cover",
     "blurEffect" to "Blur Effect",
+    "fadeEffect" to "Fade Effect",
     "blurEffectDescription" to "Background blur for supported bars and surfaces.",
     "layout" to "Layout",
     "themeMode" to "Theme Mode",
@@ -745,6 +747,7 @@ private fun createTR(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "Daha sonra",
     "removeCover" to "Kapağı kaldır",
     "blurEffect" to "Bulanıklık Efekti",
+    "fadeEffect" to "Solma Efekti",
     "predictiveBackTitle" to "Tahmini Geri",
     "predictiveBackDescription" to "Geri hareket animasyonunu seç.",
     "licensesTitle" to "Lisanslar",
@@ -949,6 +952,7 @@ private fun createZH(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "稍后",
     "removeCover" to "移除封面",
     "blurEffect" to "模糊效果",
+    "fadeEffect" to "渐隐效果",
     "predictiveBackTitle" to "预测返回",
     "predictiveBackDescription" to "选择返回手势动画。",
     "licensesTitle" to "开源许可",
@@ -1224,6 +1228,7 @@ private fun createES(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "Más tarde",
     "removeCover" to "Quitar portada",
     "blurEffect" to "Efecto de Desenfoque",
+    "fadeEffect" to "Efecto de desvanecimiento",
     "predictiveBackTitle" to "Retroceso predictivo",
     "predictiveBackDescription" to "Elige la animación del gesto de retroceso.",
     "licensesTitle" to "Licencias",
@@ -1499,6 +1504,7 @@ private fun createRU(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "Позже",
     "removeCover" to "Удалить обложку",
     "blurEffect" to "Эффект размытия",
+    "fadeEffect" to "Эффект затухания",
     "predictiveBackTitle" to "Прогнозируемый возврат",
     "predictiveBackDescription" to "Выберите анимацию жеста назад.",
     "licensesTitle" to "Лицензии",
@@ -1774,6 +1780,7 @@ private fun createKA(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "მოგვიანებით",
     "removeCover" to "ყდის წაშლა",
     "blurEffect" to "დაბინდვის ეფექტი",
+    "fadeEffect" to "გაქრობის ეფექტი",
     "predictiveBackTitle" to "პროგნოზირებადი უკან",
     "predictiveBackDescription" to "აირჩიეთ უკან ჟესტის ანიმაცია.",
     "licensesTitle" to "ლიცენზიები",
@@ -2049,6 +2056,7 @@ private fun createAR(base: Strings): Strings = base.withOverrides(mapOf(
     "later" to "لاحقًا",
     "removeCover" to "إزالة الغلاف",
     "blurEffect" to "تأثير الضبابية",
+    "fadeEffect" to "تأثير التلاشي",
     "predictiveBackTitle" to "الرجوع التنبؤي",
     "predictiveBackDescription" to "اختر حركة إيماءة الرجوع.",
     "licensesTitle" to "التراخيص",

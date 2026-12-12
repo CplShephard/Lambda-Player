@@ -5,6 +5,7 @@ package dev.shephard.player.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInHorizontally
@@ -87,8 +88,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
@@ -108,16 +107,13 @@ import coil.compose.AsyncImagePainter
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import dev.shephard.player.data.AudioTrack
-import dev.shephard.player.player.ImagePersistence
 import dev.shephard.player.data.formattedDuration
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.RepeatMode
 import dev.shephard.player.ui.components.BouncyIconButton
-import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.components.MinimalSeekBar
 import dev.shephard.player.ui.components.MiuixPlayPauseButton
-import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.components.bounceClick
 import dev.shephard.player.ui.components.overScrollVertical
 import dev.shephard.player.ui.i18n.LocalStrings
@@ -134,16 +130,8 @@ onDismiss: () -> Unit
     val state by playerViewModel.uiState.collectAsState()
     val navigationDirection by playerViewModel.navigationDirection.collectAsState()
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
-    val context = LocalContext.current
     val track = state.currentTrack
     val strings = LocalStrings.current
-    val nowPlayingLiquidGlassOn = LocalBlurEnabled.current
-    // Detect gif/mp4 cover (override coverUri or track uri) for miuix handling
-    val isAnimatedCover = remember(track?.albumArtUri) {
-        track?.albumArtUri?.let { uri ->
-            ImagePersistence.isAnimatedCover(context, uri)
-        } ?: false
-    }
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
@@ -289,7 +277,7 @@ onDismiss: () -> Unit
 )
     ) {
 
-        AmbientGlowBackground(track = track, isPlaying = state.isPlaying, isAnimated = isAnimatedCover)
+        AmbientGlowBackground(trackColorArgb = state.glowColorArgb, isPlaying = state.isPlaying)
 
         val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
         if (isLandscape) {
@@ -423,61 +411,6 @@ onDismiss: () -> Unit
                             }
 
                             Spacer(Modifier.weight(1f))
-                            val trackId = track?.id ?: -1L
-                            val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Row(
-                                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                                        .background(Color.White.copy(alpha = 0.12f))
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BouncyIconButton(
-                                        onClick = { showQueue = true },
-                                        icon = Icons.AutoMirrored.Filled.QueueMusic,
-                                        contentDescription = strings.queue,
-                                        tint = Color.White,
-                                        iconSize = 28.dp,
-                                    )
-                                    Box(
-                                        modifier = Modifier.size(48.dp).bounceClick {
-                                            if (trackId > 0) {
-                                                if (isLiked) showPlaylists = true else playerViewModel.addToLiked(trackId)
-                                            }
-                                        },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        androidx.compose.animation.AnimatedContent(
-                                            targetState = isLiked,
-                                            transitionSpec = {
-                                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
-                                                    androidx.compose.animation.scaleIn(
-                                                        initialScale = 0.45f,
-                                                        animationSpec = androidx.compose.animation.core.spring(
-                                                            dampingRatio = 0.55f,
-                                                            stiffness = 400f,
-                                                        ),
-                                                    )).togetherWith(
-                                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                                                        androidx.compose.animation.scaleOut(targetScale = 1.35f),
-                                                )
-                                            },
-                                            label = "likeMorph",
-                                        ) { liked ->
-                                            Icon(
-                                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
-                                                contentDescription = if (liked) "Added" else "Add",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(28.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                         }
                     } else {
                         FullScreenLyricsExperience(
@@ -488,6 +421,54 @@ onDismiss: () -> Unit
                     }
                 }
 
+                val trackId = track?.id ?: -1L
+                val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BouncyIconButton(
+                        onClick = { showQueue = true },
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = strings.queue,
+                        tint = Color.White,
+                        iconSize = 22.dp,
+                    )
+                    Box(
+                        modifier = Modifier.size(48.dp).bounceClick {
+                            if (trackId > 0) {
+                                if (isLiked) showPlaylists = true else playerViewModel.addToLiked(trackId)
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = isLiked,
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                                    androidx.compose.animation.scaleIn(
+                                        initialScale = 0.45f,
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.55f,
+                                            stiffness = 400f,
+                                        ),
+                                    )).togetherWith(
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+                                        androidx.compose.animation.scaleOut(targetScale = 1.35f),
+                                )
+                            },
+                            label = "likeMorph",
+                        ) { liked ->
+                            Icon(
+                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
+                                contentDescription = if (liked) strings.likedSongs else strings.addToPlaylist,
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                }
                 SeekBarRow(playerViewModel = playerViewModel)
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 20.dp, end = 20.dp, bottom = 8.dp),
@@ -773,6 +754,7 @@ internal fun MiuixEmbeddedLyrics(
     titleStyle: androidx.compose.ui.text.TextStyle? = null,
     baseTextStyle: androidx.compose.ui.text.TextStyle? = null,
     navigationDirection: Int = 1,
+    useMiuixLyricsEffect: Boolean = true,
 ) {
     // Animate the complete lyrics snapshot by track id. Lyrics/loading updates for the same track
     // replace its content in place, while track changes reuse Now Playing's directional transition.
@@ -790,6 +772,7 @@ internal fun MiuixEmbeddedLyrics(
             foreground = foreground,
             titleStyle = titleStyle,
             baseTextStyle = baseTextStyle,
+            useMiuixLyricsEffect = useMiuixLyricsEffect,
         )
     }
 }
@@ -802,6 +785,7 @@ private fun MiuixEmbeddedLyricsContent(
     foreground: androidx.compose.ui.graphics.Color,
     titleStyle: androidx.compose.ui.text.TextStyle?,
     baseTextStyle: androidx.compose.ui.text.TextStyle?,
+    useMiuixLyricsEffect: Boolean,
 ) {
     // Yatay mod artık dikeyle birebir aynı animasyonlar — kart kaldırıldı, dik çizgi ile bölünmüş
     val progress by playerViewModel.progress.collectAsState()
@@ -820,7 +804,6 @@ private fun MiuixEmbeddedLyricsContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) { dev.shephard.player.player.PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
-    val blurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
 
     val hasWordSync = remember(synced) { synced.any { it.words.isNotEmpty() } }
     val smoothPositionMs = rememberSmoothLyricsPosition(
@@ -897,7 +880,7 @@ private fun MiuixEmbeddedLyricsContent(
                     itemsIndexed(synced, key = { index, line -> "${line.timeMs}_$index" }) { index, line ->
                         val isActive = index == activeIndex
                         val distance = if (activeIndex < 0) 0 else kotlin.math.abs(index - activeIndex)
-                        val lineBlur = if (blurEnabled && activeIndex >= 0) kotlin.math.min(10f, distance * (blurStrength / 24f)).dp else 0.dp
+                        val lineBlur = if (useMiuixLyricsEffect && blurEnabled && activeIndex >= 0) kotlin.math.min(10f, distance * (MiuixLyricBlurStrength / 24f)).dp else 0.dp
                         val lyricPositionMs = smoothPositionMs.longValue - syncOffsetMs
                         val wordTimingStarted = line.words.firstOrNull()?.let { lyricPositionMs >= it.startMs } ?: true
                         val scaleLineActive = isActive && wordTimingStarted
@@ -908,10 +891,23 @@ private fun MiuixEmbeddedLyricsContent(
                         val targetColor = when {
                             karaoke -> fg.copy(alpha = 0.45f)
                             isActive -> fg
-                            index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> fg.copy(alpha = 0.90f)
-                            distance > 3 -> fg.copy(alpha = 0.40f)
-                            else -> fg.copy(alpha = 0.72f)
+                            useMiuixLyricsEffect && index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> fg.copy(alpha = 0.90f)
+                            useMiuixLyricsEffect && distance > 3 -> fg.copy(alpha = 0.40f)
+                            useMiuixLyricsEffect -> fg.copy(alpha = 0.72f)
+                            else -> fg
                         }
+                        val targetFadeAlpha = if (!useMiuixLyricsEffect && blurEnabled && activeIndex >= 0 && !isActive) {
+                            when {
+                                index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> 0.90f
+                                distance > 3 -> 0.40f
+                                else -> 0.72f
+                            }
+                        } else 1f
+                        val animatedFadeAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = targetFadeAlpha,
+                            animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs),
+                            label = "lyricLineFadeH",
+                        )
                         val animatedColor by androidx.compose.animation.animateColorAsState(targetValue = targetColor, animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs), label = "lyricLineColorH")
                         val lineSlideOffset by androidx.compose.animation.core.animateDpAsState(targetValue = if (isActive) 0.dp else if (distance == 1) 4.dp else 0.dp, animationSpec = androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "lineSlideH")
                         androidx.compose.foundation.layout.Column(
@@ -920,7 +916,9 @@ private fun MiuixEmbeddedLyricsContent(
                                 scaleX = scale; scaleY = scale
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                                 translationY += lineSlideOffset.toPx() * (if (index < activeIndex) -1f else 1f)
-                            }.blur(animatedBlur).padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
+                                alpha = animatedFadeAlpha
+                            }.then(if (useMiuixLyricsEffect) Modifier.blur(animatedBlur) else Modifier)
+                                .padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
                         ) {
                             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth()) {
                                 SyncedLyricText(
@@ -938,8 +936,8 @@ private fun MiuixEmbeddedLyricsContent(
                                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                                     style = textStyle.copy(
                                         color = animatedColor.copy(alpha = animatedColor.alpha * .78f),
-                                        fontSize = 16.sp,
-                                        lineHeight = 22.sp,
+                                        fontSize = 18.sp,
+                                        lineHeight = 25.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Left,
                                     ),
                                     karaokeLine = null,
@@ -952,7 +950,7 @@ private fun MiuixEmbeddedLyricsContent(
                 }
             } else if (plain.isNotEmpty()) {
                 LazyColumn(state = lyricsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 13.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 16.sp, lineHeight = 23.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                 }
             } else if (state.lyricsLoading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -998,44 +996,89 @@ private fun MiuixEmbeddedLyricsContent(
 
 @Composable
 private fun AmbientGlowBackground(
-    track: AudioTrack?,
+    trackColorArgb: Int,
     isPlaying: Boolean,
-    isAnimated: Boolean = false,
 ) {
+    val accent by animateColorAsState(
+        targetValue = Color(trackColorArgb),
+        animationSpec = tween(900, easing = FastOutSlowInEasing),
+        label = "ambientTrackAccent",
+    )
+    val violetAccent = androidx.compose.ui.graphics.lerp(accent, Color(0xFF7657D5), 0.36f)
+    val deepAccent = androidx.compose.ui.graphics.lerp(accent, Color(0xFF080A16), 0.72f)
+    val lowerAccent = androidx.compose.ui.graphics.lerp(violetAccent, Color(0xFF080A17), 0.66f)
+    val waveTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "ambientGradientWave")
+    val wavePhase by waveTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * kotlin.math.PI.toFloat(),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = tween(durationMillis = 16_000, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "ambientWavePhase",
+    )
     val darkOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (isPlaying) 0.35f else 0.68f,
         animationSpec = androidx.compose.animation.core.tween(400),
         label = "darkOverlayAlpha",
     )
+
     Box(modifier = Modifier.fillMaxSize()) {
-        // Animated covers use their first still frame with the same blur treatment as the
-        // regular Now Playing backdrop, instead of leaving the sheet with a black background.
-        androidx.compose.animation.Crossfade(
-            targetState = track?.albumArtUri,
-            animationSpec = androidx.compose.animation.core.tween(
-                durationMillis = 420,
-                easing = androidx.compose.animation.core.FastOutSlowInEasing,
-            ),
-            label = "ambientAlbumArtFade",
-        ) { artUri ->
-            if (artUri != null) {
-                AsyncImage(
-                    model = if (isAnimated) rememberStaticArtwork(artUri) else artUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f }
-                        .blur(radius = 32.dp),
-                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) }),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MiuixAppTheme.colorScheme.surfaceVariant),
-                )
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val width = size.width
+            val height = size.height
+            if (width <= 0f || height <= 0f) return@Canvas
+
+            val horizontalDrift = kotlin.math.sin(wavePhase.toDouble()).toFloat() * width * 0.15f
+            val verticalDrift = kotlin.math.sin((wavePhase * 0.5f).toDouble()).toFloat() * height * 0.035f
+            drawRect(
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                    colors = listOf(
+                        androidx.compose.ui.graphics.lerp(Color(0xFF070912), accent, 0.18f),
+                        deepAccent,
+                        lowerAccent,
+                        androidx.compose.ui.graphics.lerp(Color(0xFF070912), violetAccent, 0.22f),
+                    ),
+                    start = androidx.compose.ui.geometry.Offset(width * 0.12f + horizontalDrift, 0f),
+                    end = androidx.compose.ui.geometry.Offset(width * 0.88f - horizontalDrift, height + verticalDrift),
+                ),
+            )
+
+            fun wavePath(baseFraction: Float, amplitudeFraction: Float, phaseOffset: Float): androidx.compose.ui.graphics.Path {
+                val path = androidx.compose.ui.graphics.Path()
+                fun yAt(x: Float): Float {
+                    val normalizedX = x / width
+                    val angle = normalizedX * 2f * kotlin.math.PI.toFloat() + wavePhase + phaseOffset
+                    val curve = kotlin.math.sin(angle.toDouble()).toFloat() * 0.72f +
+                        kotlin.math.sin((normalizedX * 4f * kotlin.math.PI.toFloat() - wavePhase * 2f + phaseOffset).toDouble()).toFloat() * 0.28f
+                    return height * (baseFraction + curve * amplitudeFraction)
+                }
+                path.moveTo(0f, yAt(0f))
+                for (step in 1..56) {
+                    val x = width * step / 56f
+                    path.lineTo(x, yAt(x))
+                }
+                path.lineTo(width, height)
+                path.lineTo(0f, height)
+                path.close()
+                return path
             }
+
+            drawPath(
+                path = wavePath(baseFraction = 0.56f, amplitudeFraction = 0.055f, phaseOffset = 0f),
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, accent.copy(alpha = 0.19f), accent.copy(alpha = 0.05f)),
+                    startY = height * 0.43f,
+                    endY = height,
+                ),
+            )
+            drawPath(
+                path = wavePath(baseFraction = 0.68f, amplitudeFraction = 0.04f, phaseOffset = 2.1f),
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, violetAccent.copy(alpha = 0.15f), violetAccent.copy(alpha = 0.04f)),
+                    startY = height * 0.56f,
+                    endY = height,
+                ),
+            )
         }
         Box(
             modifier = Modifier

@@ -304,5 +304,6 @@ private fun MiniPlayerProgressBar(
         thumbRadius = 0.dp,
         activeColor = activeColor,
         inactiveColor = inactiveColor,
+        seekEnabled = false,
     )
 }

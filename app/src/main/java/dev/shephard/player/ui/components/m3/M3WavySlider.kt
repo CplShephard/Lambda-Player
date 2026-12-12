@@ -65,7 +65,8 @@ import kotlin.math.sin
 /**
  * Material 3 expressive "wavy" progress slider — the PixelPlayer signature
  * seek bar. While playing, the active track segment flows like a wave; the
- * thumb turns into a tall line while dragging.
+ * thumb turns into a tall line while dragging. `seekEnabled` can disable touch and accessibility
+ * seeking without disabling animated progress visuals controlled by `enabled`.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +75,7 @@ fun M3WavySlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    seekEnabled: Boolean = enabled,
     interactionSource: MutableInteractionSource? = null,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     onValueChangeFinished: (() -> Unit)? = null,
@@ -245,7 +247,7 @@ fun M3WavySlider(
                     range = valueRange.start..valueRange.endInclusive,
                     steps = 0
                 )
-                if (enabled) {
+                if (enabled && seekEnabled) {
                     setProgress { requested ->
                         val coerced = requested.coerceIn(valueRange.start, valueRange.endInclusive)
                         latestOnValueChange(coerced)
@@ -317,8 +319,8 @@ fun M3WavySlider(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(enabled, valueRange, trackEdgePaddingPx) {
-                    if (!enabled) return@pointerInput
+                .pointerInput(enabled, seekEnabled, valueRange, trackEdgePaddingPx) {
+                    if (!enabled || !seekEnabled) return@pointerInput
 
                     fun valueForX(rawX: Float): Float {
                         val edgePadding = trackEdgePaddingPx.coerceIn(0f, size.width / 2f)

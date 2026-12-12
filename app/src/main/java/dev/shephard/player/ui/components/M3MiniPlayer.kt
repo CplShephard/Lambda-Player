@@ -154,7 +154,7 @@ fun M3MiniPlayer(
     }
 }
 
-/** Seekable version of the M3 Now Playing wavy slider used in the compact player. */
+/** Non-seekable mini-player progress that keeps the M3 wavy animation active. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun M3MiniWavyProgress(
@@ -187,6 +187,7 @@ private fun M3MiniWavyProgress(
         },
         modifier = modifier,
         enabled = durationMs > 0L,
+        seekEnabled = false,
         isPlaying = isPlaying,
         activeTrackColor = activeColor,
         inactiveTrackColor = trackColor,

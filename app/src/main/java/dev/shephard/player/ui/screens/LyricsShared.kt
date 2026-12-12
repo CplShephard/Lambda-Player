@@ -32,8 +32,9 @@ import kotlinx.coroutines.delay
 val LocalLyricsForeground = staticCompositionLocalOf { Color.White }
 
 // ── geometry ──
-const val LyricInactiveScale = 18f / 23f
+const val LyricInactiveScale = 20f / 27f
 const val LyricMoveDurationMs = 650
+const val MiuixLyricBlurStrength = 36f
 const val LyricAnchorFraction = 0.40f
 val LyricLineHorizontalPadding = 14.dp
 val LyricLineVerticalPadding = 9.dp
@@ -65,8 +66,8 @@ fun SyncedLyricText(
 }
 
 fun lyricLineLayoutStyle(base: TextStyle): TextStyle = base.copy(
-    fontSize = 23.sp,
-    lineHeight = 31.sp,
+    fontSize = 27.sp,
+    lineHeight = 36.sp,
     fontWeight = FontWeight.Bold,
     textAlign = TextAlign.Left,
 )

@@ -27,6 +27,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** `seekEnabled = false` preserves the bar's visuals while disabling taps and drags. */
 @Composable
 fun MinimalSeekBar(
     progress: Float,
@@ -38,6 +39,7 @@ fun MinimalSeekBar(
     activeColor: Color = MiuixAppTheme.colorScheme.primary,
     inactiveColor: Color = MiuixAppTheme.colorScheme.surfaceVariant,
     expandOnPress: Boolean = false,
+    seekEnabled: Boolean = true,
 ) {
     var dragging by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
@@ -57,7 +59,8 @@ fun MinimalSeekBar(
         modifier = modifier
             .fillMaxWidth()
             .height(24.dp)
-            .pointerInput(expandOnPress) {
+            .pointerInput(expandOnPress, seekEnabled) {
+                if (!seekEnabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         if (expandOnPress) {
@@ -75,7 +78,8 @@ fun MinimalSeekBar(
                     },
                 )
             }
-            .pointerInput(Unit) {
+            .pointerInput(seekEnabled) {
+                if (!seekEnabled) return@pointerInput
                 detectDragGestures(
                     onDragStart = { offset ->
                         dragging = true
