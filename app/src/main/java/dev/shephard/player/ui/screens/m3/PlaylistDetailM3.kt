@@ -12,7 +12,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,26 +39,20 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,9 +68,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,18 +86,15 @@ import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.LibraryViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.ui.components.PlaylistCoverArt
-import dev.shephard.player.ui.components.m3.BaseWidget
-import dev.shephard.player.ui.components.m3.LineageListItemWithThumbnail
 import dev.shephard.player.ui.components.m3.rememberExpressiveTopBarState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import dev.shephard.player.ui.components.m3.M3SmallTopBar
-import dev.shephard.player.ui.components.m3.SegmentedColumn
 import dev.shephard.player.ui.components.m3.m3ItemCardColors
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.navigation.coverTransitionTarget
-import dev.shephard.player.ui.navigation.playlistPlayTransitionKey
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.i18n.Strings
 import dev.shephard.player.ui.screens.LocalPlaylist
@@ -132,7 +126,6 @@ internal fun M3PlaylistDetail(
     isHomeSimplified: Boolean = false,
     isAlbum: Boolean = false,
     coverTransitionKey: String? = null,
-    playTransitionKey: String? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager(context) }
@@ -141,6 +134,7 @@ internal fun M3PlaylistDetail(
     // Same rules as the MIUIX detail: system (liked songs) and Home playlists are read-only.
     val canEdit = !playlist.isSystem && !isHomeSimplified && !isAlbum
     val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
+    val detailCoverCornerRadius = if (isAlbum) 24.dp else 8.dp
 
     var showAddTracks by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
@@ -292,15 +286,45 @@ internal fun M3PlaylistDetail(
                 LazyColumn(modifier = Modifier.fillMaxWidth().height(400.dp)) {
                     items(candidates, key = { it.id }) { track ->
                         val checked = track.id in selected
-                        Row(
+                        Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            shape = RoundedCornerShape(16.dp),
+                            colors = m3ItemCardColors(),
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = { selected = if (checked) selected - track.id else selected + track.id })
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text(track.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .m3CardPress(
+                                        shape = RoundedCornerShape(16.dp),
+                                        onClick = { selected = if (checked) selected - track.id else selected + track.id },
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (track.albumArtUri != null) {
+                                        AsyncImage(
+                                            model = dev.shephard.player.ui.components.rememberStaticArtwork(track.albumArtUri),
+                                            contentDescription = null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop,
+                                        )
+                                    } else {
+                                        Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(track.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { on -> selected = if (on) selected + track.id else selected - track.id },
+                                )
                             }
                         }
                     }
@@ -360,13 +384,53 @@ internal fun M3PlaylistDetail(
     // underneath by z-order, so no detail mini player is needed here.
     Box(modifier = Modifier.fillMaxSize()) {
     val m3TopBarState = rememberExpressiveTopBarState()
+    val detailTitle = if (isAlbum) playlist.name else if (playlist.isSystem) strings.likedSongs else playlist.name
+    var detailCoverBounds by remember { mutableStateOf<Rect?>(null) }
+    var topBarBottom by remember { mutableStateOf(0f) }
+    val collapsedCoverFraction = detailCoverBounds?.let { bounds ->
+        ((topBarBottom - bounds.top) / bounds.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+    } ?: 0f
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(m3TopBarState.connection),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             M3SmallTopBar(
                 state = m3TopBarState,
-                title = { Text(text = if (isAlbum) strings.albumDetail else playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.onGloballyPositioned { topBarBottom = it.boundsInRoot().bottom },
+                title = {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (collapsedCoverFraction > 0f) {
+                            val thumbSize = 36.dp * collapsedCoverFraction
+                            Box(
+                                Modifier.size(thumbSize)
+                                    .graphicsLayer { alpha = collapsedCoverFraction }
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                            ) {
+                                PlaylistCoverArt(
+                                    coverUri = playlist.coverUri,
+                                    tracks = plTracks,
+                                    modifier = Modifier.fillMaxSize(),
+                                    placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fallback = {
+                                        Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp * collapsedCoverFraction))
+                        }
+                        Text(
+                            text = detailTitle,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = strings.backContentDescription)
@@ -398,8 +462,7 @@ internal fun M3PlaylistDetail(
                     canEdit = canEdit,
                     isAlbum = isAlbum,
                     coverTransitionKey = coverTransitionKey,
-                    playTransitionKey = playTransitionKey,
-                    onPickCover = { coverPicker.launch(arrayOf("image/*", "video/mp4")) },
+                    onCoverBoundsChanged = { detailCoverBounds = it },
                     onPlayAll = onPlayAll,
                     onPlayRemix = onPlayRemix,
                     onAddTracks = { showAddTracks = true },
@@ -469,10 +532,10 @@ internal fun M3PlaylistDetail(
                             .fillMaxWidth()
                             .padding(horizontal = 24.dp)
                             .aspectRatio(1f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(detailCoverCornerRadius))
                             .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .coverTransitionTarget(coverTransitionKey)
-                            .then(if (canEdit) Modifier.clickable { coverPicker.launch(arrayOf("image/*", "video/mp4")) } else Modifier),
+                            .onGloballyPositioned { detailCoverBounds = it.boundsInRoot() }
+                            .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
                     ) {
                         PlaylistCoverArt(
                             coverUri = playlist.coverUri,
@@ -484,19 +547,6 @@ internal fun M3PlaylistDetail(
                                 Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(64.dp))
                             }
                         )
-                        if (canEdit) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(12.dp)
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Filled.Edit, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                        }
                     }
                     Spacer(Modifier.height(16.dp))
                     if (isAlbum) {
@@ -516,47 +566,39 @@ internal fun M3PlaylistDetail(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Button(
+                        M3LibraryPill(
+                            label = strings.play,
+                            selected = true,
                             onClick = onPlayAll,
-                            shape = RoundedCornerShape(12.dp),
-                            enabled = displayTracks.isNotEmpty(),
-                            modifier = Modifier.weight(1f).then(
-                                if (playTransitionKey != null && displayTracks.isNotEmpty()) {
-                                    Modifier.coverTransitionTarget(playTransitionKey, cornerRadius = 12.dp)
-                                } else Modifier
-                            ),
-                        ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.play, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        FilledTonalButton(
-                            onClick = onPlayRemix,
-                            enabled = displayTracks.isNotEmpty(),
                             modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.remix, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                            leadingIcon = Icons.Filled.PlayArrow,
+                            enabled = displayTracks.isNotEmpty(),
+                        )
+                        M3LibraryPill(
+                            label = strings.remix,
+                            selected = false,
+                            onClick = onPlayRemix,
+                            modifier = Modifier.weight(1f),
+                            leadingIcon = Icons.Filled.Shuffle,
+                            enabled = displayTracks.isNotEmpty(),
+                        )
                     }
 
                     if (canEdit) {
-                        OutlinedButton(
+                        M3LibraryPill(
+                            label = strings.addTracks,
+                            selected = false,
                             onClick = { showAddTracks = true },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(strings.addTracks, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+                            leadingIcon = Icons.Filled.Add,
+                        )
                         Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             listOf(
                                 "custom" to strings.customOrder,
@@ -564,10 +606,10 @@ internal fun M3PlaylistDetail(
                                 "artist" to strings.sortByArtist,
                                 "timeAdded" to strings.timeAdded,
                             ).forEach { (mode, label) ->
-                                FilterChip(
+                                M3LibraryPill(
+                                    label = label,
                                     selected = playlist.sortMode == mode,
                                     onClick = { onChangeSort(mode) },
-                                    label = { Text(label) },
                                 )
                             }
                         }
@@ -632,8 +674,7 @@ private fun M3PlaylistLandscapeHeader(
     canEdit: Boolean,
     isAlbum: Boolean,
     coverTransitionKey: String? = null,
-    playTransitionKey: String? = null,
-    onPickCover: () -> Unit,
+    onCoverBoundsChanged: (Rect) -> Unit = {},
     onPlayAll: () -> Unit,
     onPlayRemix: () -> Unit,
     onAddTracks: () -> Unit,
@@ -641,6 +682,7 @@ private fun M3PlaylistLandscapeHeader(
     onChangeSort: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val detailCoverCornerRadius = if (isAlbum) 24.dp else 8.dp
     Column(
         modifier = modifier.verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -650,9 +692,9 @@ private fun M3PlaylistLandscapeHeader(
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(0.78f).aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
-                .coverTransitionTarget(coverTransitionKey)
-                .then(if (canEdit) Modifier.clickable(onClick = onPickCover) else Modifier),
+                .clip(RoundedCornerShape(detailCoverCornerRadius)).background(MaterialTheme.colorScheme.secondaryContainer)
+                .onGloballyPositioned { onCoverBoundsChanged(it.boundsInRoot()) }
+                .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
         ) {
             PlaylistCoverArt(
                 coverUri = playlist.coverUri,
@@ -664,15 +706,6 @@ private fun M3PlaylistLandscapeHeader(
                     Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(56.dp))
                 },
             )
-            if (canEdit) {
-                Box(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(30.dp)
-                        .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Edit, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
-                }
-            }
         }
         Text(playlist.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -685,32 +718,31 @@ private fun M3PlaylistLandscapeHeader(
         Text("${tracks.size} ${strings.trackCount}", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+            M3LibraryPill(
+                label = strings.play,
+                selected = true,
                 onClick = onPlayAll,
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+                leadingIcon = Icons.Filled.PlayArrow,
                 enabled = tracks.isNotEmpty(),
-                modifier = Modifier.weight(1f).then(
-                    if (playTransitionKey != null && tracks.isNotEmpty()) {
-                        Modifier.coverTransitionTarget(playTransitionKey, cornerRadius = 12.dp)
-                    } else Modifier
-                ),
-            ) {
-                Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(strings.play, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            FilledTonalButton(onClick = onPlayRemix, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                Icon(Icons.Filled.Shuffle, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(strings.remix, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            )
+            M3LibraryPill(
+                label = strings.remix,
+                selected = false,
+                onClick = onPlayRemix,
+                modifier = Modifier.weight(1f),
+                leadingIcon = Icons.Filled.Shuffle,
+                enabled = tracks.isNotEmpty(),
+            )
         }
         if (canEdit) {
-            OutlinedButton(onClick = onAddTracks, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(strings.addTracks, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            M3LibraryPill(
+                label = strings.addTracks,
+                selected = false,
+                onClick = onAddTracks,
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = Icons.Filled.Add,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -721,7 +753,11 @@ private fun M3PlaylistLandscapeHeader(
                     "artist" to strings.sortByArtist,
                     "timeAdded" to strings.timeAdded,
                 ).forEach { (mode, label) ->
-                    FilterChip(selected = sortMode == mode, onClick = { onChangeSort(mode) }, label = { Text(label, maxLines = 1) })
+                    M3LibraryPill(
+                        label = label,
+                        selected = sortMode == mode,
+                        onClick = { onChangeSort(mode) },
+                    )
                 }
             }
         }
@@ -866,7 +902,6 @@ fun PlaylistDetailScreenM3(
     M3PlaylistDetail(
         playlist = pl,
         coverTransitionKey = coverTransitionKey,
-        playTransitionKey = playlistPlayTransitionKey(index),
         allTracks = tracks,
         plTracks = plTracks,
         strings = strings,

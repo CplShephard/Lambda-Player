@@ -148,8 +148,6 @@ fun NavGraph(
     mainPagerState: MainPagerState,
     onOpenNowPlaying: () -> Unit = {},
     onMiniPlayerBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    navigationDockBounds: androidx.compose.ui.geometry.Rect? = null,
-    onNavigationDockBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onTrackClick: (List<AudioTrack>, Int, String?) -> Unit = { _, _, _ -> },
     onPlaylistRemixClick: (List<AudioTrack>, String?) -> Unit = { _, _ -> }
 ) {
@@ -272,7 +270,6 @@ fun NavGraph(
                                             onPlaylistRemixClick = onPlaylistRemixClick,
                                             onOpenPlaylistDetail = { index ->
                                                 coverTransitionCoordinator?.startOpening(playlistCoverTransitionKey(index))
-                                                if (!useMiuix) coverTransitionCoordinator?.startOpening(playlistPlayTransitionKey(index))
                                                 push(PlaylistDetailRoute(index))
                                             },
                                             onOpenAlbumDetail = { id, album, artist ->
@@ -324,14 +321,12 @@ fun NavGraph(
                                     useMiuix = useMiuix,
                                     onOpenNowPlaying = onOpenNowPlaying,
                                     onBoundsChanged = onMiniPlayerBoundsChanged,
-                                    dockBounds = navigationDockBounds,
                                 )
                                 MainDock(
                                     preferences = preferences,
                                     useMiuix = useMiuix,
                                     selectedIndex = { mainPagerState.selectedPage },
                                     onSelected = { index -> mainPagerState.animateToPage(index) },
-                                    onBoundsChanged = onNavigationDockBoundsChanged,
                                 )
                             }
                         }
@@ -403,7 +398,6 @@ fun NavGraph(
                                     useMiuix = useMiuix,
                                     onOpenNowPlaying = onOpenNowPlaying,
                                     onBoundsChanged = onMiniPlayerBoundsChanged,
-                                    dockBounds = navigationDockBounds,
                                 )
                             }
                         }
@@ -414,7 +408,6 @@ fun NavGraph(
                 NavEntryBackHandler(interceptPredictiveBack, ::pop) {
                     val coverKey = playlistCoverTransitionKey(route.index)
                     ObserveCoverTransitionBack(coverKey)
-                    if (!useMiuix) ObserveCoverTransitionBack(playlistPlayTransitionKey(route.index))
                     val detailBackdrop = dev.shephard.player.ui.glass.rememberAppBlurBackdrop(LocalBlurEnabled.current)
                     Box(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().then(if (detailBackdrop != null) Modifier.layerBackdrop(detailBackdrop) else Modifier)) {
@@ -450,7 +443,6 @@ fun NavGraph(
                                 useMiuix = useMiuix,
                                 onOpenNowPlaying = onOpenNowPlaying,
                                 onBoundsChanged = onMiniPlayerBoundsChanged,
-                                dockBounds = navigationDockBounds,
                             )
                         }
                     }
@@ -485,22 +477,17 @@ private fun MainDock(
     useMiuix: Boolean,
     selectedIndex: () -> Int,
     onSelected: (Int) -> Unit,
-    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
 ) {
     val initialAppleStyle = remember { kotlinx.coroutines.runBlocking { preferences.useAppleFloatingBar.first() } }
     val appleStyle by preferences.useAppleFloatingBar.collectAsState(initial = initialAppleStyle)
-    Box(
-        modifier = Modifier.fillMaxWidth().onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) },
-    ) {
-        when {
-            appleStyle && useMiuix -> AppleFloatingDock(
-                useMiuix = true,
-                selectedIndex = selectedIndex,
-                onSelected = onSelected,
-            )
-            !useMiuix -> M3NavigationDock(preferences = preferences, selectedIndex = selectedIndex, onSelected = onSelected)
-            else -> MiuixNavigationDock(selectedIndex = selectedIndex, onSelected = onSelected)
-        }
+    when {
+        appleStyle && useMiuix -> AppleFloatingDock(
+            useMiuix = true,
+            selectedIndex = selectedIndex,
+            onSelected = onSelected,
+        )
+        !useMiuix -> M3NavigationDock(preferences = preferences, selectedIndex = selectedIndex, onSelected = onSelected)
+        else -> MiuixNavigationDock(selectedIndex = selectedIndex, onSelected = onSelected)
     }
 }
 
@@ -775,7 +762,6 @@ private fun MiniPlayerHost(
     useMiuix: Boolean,
     onOpenNowPlaying: () -> Unit,
     onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
-    dockBounds: androidx.compose.ui.geometry.Rect?,
 ) {
     val visible by remember(playerViewModel) {
         playerViewModel.uiState
@@ -793,11 +779,8 @@ private fun MiniPlayerHost(
                 if (isLandscape) Modifier.widthIn(max = LandscapeMiniPlayerMaxWidth)
                 else Modifier.fillMaxWidth()
             )
-            .swipeDownToStop(
-            targetBounds = dockBounds,
-            resetKey = visible,
-            onStop = { playerViewModel.closePlayer() },
-        ),
+            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
+            .swipeDownToStop { playerViewModel.closePlayer() },
         enter = fadeIn(tween(200)) + slideInVertically(
             initialOffsetY = { it / 2 },
             animationSpec = androidx.compose.animation.core.spring(0.85f, 300f)
@@ -815,7 +798,6 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
-                onBoundsChanged = onBoundsChanged,
             )
         } else {
             M3MiniPlayer(
@@ -827,7 +809,6 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
-                onBoundsChanged = onBoundsChanged,
             )
         }
     }

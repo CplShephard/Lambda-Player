@@ -7,9 +7,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -35,6 +39,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +60,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -139,6 +146,63 @@ fun M3SmallTopBar(
 @Composable
 fun m3ItemCardColors(): CardColors =
     CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+
+/** The animated pill style used by the Library's Music, Albums and Playlists selectors. */
+@Composable
+fun M3LibraryPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) scheme.primary else scheme.surfaceContainerHigh,
+        animationSpec = tween(220),
+        label = "libraryPillBackground",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "libraryPillContent",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) androidx.compose.ui.graphics.Color.Transparent else scheme.outlineVariant,
+        animationSpec = tween(220),
+        label = "libraryPillBorder",
+    )
+
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        label = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        },
+        leadingIcon = leadingIcon?.let { image ->
+            {
+                Icon(imageVector = image, contentDescription = null, tint = contentColor, modifier = Modifier.size(18.dp))
+            }
+        },
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = containerColor,
+            selectedContainerColor = containerColor,
+            labelColor = contentColor,
+            selectedLabelColor = contentColor,
+        ),
+        border = BorderStroke(1.dp, borderColor),
+    )
+}
 
 /**
  * Returns a launcher that runs the same cover flow as the Miuix screens: pick an image

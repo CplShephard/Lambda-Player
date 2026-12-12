@@ -356,6 +356,7 @@ private fun GridTrackCard(
 
                 Modifier.background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             )
+            .libraryItemOutline(true, cardShape)
             .padding(8.dp)
     ) {
         Box(
@@ -421,6 +422,7 @@ private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onLongClick: () -> 
 
                 Modifier.background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
             )
+            .libraryItemOutline(true, rowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

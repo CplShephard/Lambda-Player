@@ -34,6 +34,7 @@ import dev.shephard.player.player.VolumeNormalization
 import dev.shephard.player.ui.screens.lyricsAutoSearchLabel
 import dev.shephard.player.ui.screens.volumeNormalizationLabel
 import dev.shephard.player.ui.components.m3.m3TopBarColors
+import dev.shephard.player.ui.components.m3.M3LibraryPill
 import dev.shephard.player.ui.components.m3.m3ItemCardColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -694,10 +695,10 @@ fun StatsScreenM3(
                             fadeOutSpec = androidx.compose.animation.core.tween(200),
                             placementSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f)
                         )) {
-                            androidx.compose.material3.FilterChip(
+                            M3LibraryPill(
+                                label = label,
                                 selected = period == selectedPeriod,
                                 onClick = { selectedPeriod = period },
-                                label = { Text(label) }
                             )
                         }
                     }

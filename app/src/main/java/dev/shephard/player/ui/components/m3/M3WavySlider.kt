@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.times
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Material 3 expressive "wavy" progress slider — the PixelPlayer signature
@@ -99,6 +100,9 @@ fun M3WavySlider(
     val thumbRadiusPx = with(density) { thumbRadius.toPx() }
     val trackEdgePaddingPx = with(density) { trackEdgePadding.coerceAtLeast(0.dp).toPx() }
     val thumbLineHeightPx = with(density) { thumbLineHeightWhenInteracting.toPx() }
+    val wavelengthPx = with(density) { wavelength.toPx() }.coerceAtLeast(1f)
+    val waveSpeedPx = with(density) { waveSpeed.toPx() }
+    val waveAmplitudePx = with(density) { waveAmplitudeWhenPlaying.toPx() }
 
     val stroke = remember(strokeWidthPx) {
         Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
@@ -141,6 +145,23 @@ fun M3WavySlider(
         animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
         label = "amplitude"
     )
+    var wavePhaseRadians by remember(wavelengthPx, waveSpeedPx) { mutableFloatStateOf(0f) }
+    LaunchedEffect(enabled && isVisible && isPlaying, wavelengthPx, waveSpeedPx) {
+        if (!enabled || !isVisible || !isPlaying) {
+            wavePhaseRadians = 0f
+            return@LaunchedEffect
+        }
+        var previousFrame = 0L
+        while (isActive) {
+            val frame = withFrameNanos { it }
+            if (previousFrame != 0L) {
+                val elapsedSeconds = (frame - previousFrame).coerceAtLeast(0L) / 1_000_000_000f
+                val phaseDelta = 2f * kotlin.math.PI.toFloat() * waveSpeedPx * elapsedSeconds / wavelengthPx
+                wavePhaseRadians = (wavePhaseRadians + phaseDelta) % (2f * kotlin.math.PI.toFloat())
+            }
+            previousFrame = frame
+        }
+    }
 
     val currentHalfWidth = remember(thumbRadius, strokeWidth) {
         derivedStateOf {
@@ -263,7 +284,7 @@ fun M3WavySlider(
             val trackStart = edgePaddingPx
             val trackEnd = size.width - edgePaddingPx
             val trackWidth = (trackEnd - trackStart).coerceAtLeast(0f)
-            val thumbY = size.height / 2
+            val centerY = size.height / 2
             val renderedProgress = renderedNormalizedProgress.floatValue
 
             fun lerp(start: Float, stop: Float, fraction: Float): Float {
@@ -276,6 +297,11 @@ fun M3WavySlider(
             val minThumbCenter = (currentWidth / 2f).coerceAtMost(size.width / 2f)
             val maxThumbCenter = (size.width - currentWidth / 2f).coerceAtLeast(minThumbCenter)
             val thumbX = rawThumbX.coerceIn(minThumbCenter, maxThumbCenter)
+            val waveAmplitude = if (enabled && isPlaying && renderedProgress > 0f) {
+                waveAmplitudePx * animatedAmplitude
+            } else 0f
+            val waveAngle = (2f * kotlin.math.PI.toFloat() * (thumbX - trackStart) / wavelengthPx) - wavePhaseRadians
+            val thumbY = centerY + sin(waveAngle.toDouble()).toFloat() * waveAmplitude
 
             drawRoundRect(
                 color = thumbColor,

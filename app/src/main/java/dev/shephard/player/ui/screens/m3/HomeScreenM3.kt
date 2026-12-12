@@ -206,7 +206,7 @@ fun HomeScreenM3(
                                                             PlaylistCoverArt(
                                                                 coverUri = pl.coverUri,
                                                                 tracks = plTracks,
-                                                                modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey) {
+                                                                modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey, cornerRadius = 8.dp) {
                                                                     PlaylistCoverArt(
                                                                         coverUri = pl.coverUri,
                                                                         tracks = plTracks,
@@ -286,7 +286,7 @@ fun HomeScreenM3(
                                                         PlaylistCoverArt(
                                                             coverUri = pl.coverUri,
                                                             tracks = plTracks,
-                                                            modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey) {
+                                                            modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey, cornerRadius = 8.dp) {
                                                                 PlaylistCoverArt(
                                                                     coverUri = pl.coverUri,
                                                                     tracks = plTracks,

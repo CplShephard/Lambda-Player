@@ -5,11 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -162,27 +165,61 @@ private fun BoxScope.MiuixStatusBarBackground() {
     Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top).background(surface))
 }
 
+/** Compact title row; an optional cover grows in as the page header collapses. */
+@Composable
+private fun MiuixCollapsedTitleRow(
+    title: String,
+    fraction: Float,
+    collapsedLeadingContent: (@Composable () -> Unit)?,
+    collapsedCoverFraction: Float? = null,
+    compact: Boolean = false,
+) {
+    val f = fraction.coerceIn(0f, 1f)
+    val coverFraction = (collapsedCoverFraction ?: ((f - 0.34f) / 0.66f)).coerceIn(0f, 1f)
+    Row(
+        modifier = Modifier.padding(horizontal = 48.dp * f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (collapsedLeadingContent != null && coverFraction > 0f) {
+            Box(
+                Modifier.size(36.dp * coverFraction)
+                    .graphicsLayer { alpha = coverFraction }
+            ) {
+                collapsedLeadingContent()
+            }
+            Spacer(Modifier.width(8.dp * coverFraction))
+        }
+        Text(
+            text = title,
+            style = if (compact) MiuixAppTheme.typography.titleMedium else MiuixAppTheme.typography.headlineSmall.copy(
+                fontSize = androidx.compose.ui.unit.lerp(28.sp, 18.sp, f),
+                fontWeight = FontWeight.Bold,
+            ),
+            color = MiuixAppTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Single title moves from the large left title to the centered small title. */
 @Composable
-private fun BoxScope.MovingMiuixTitle(title: String, fraction: Float) {
+private fun BoxScope.MovingMiuixTitle(
+    title: String,
+    fraction: Float,
+    collapsedLeadingContent: (@Composable () -> Unit)? = null,
+    collapsedCoverFraction: Float? = null,
+) {
     val f = fraction.coerceIn(0f, 1f)
     Box(
         modifier = Modifier.matchParentSize().padding(horizontal = 20.dp),
         contentAlignment = BiasAlignment(-1f + f, 1f - 2f * f),
     ) {
-        Box(modifier = Modifier.height(56.dp).fillMaxWidth(),
-            contentAlignment = BiasAlignment(-1f + f, 0f)) {
-            Text(
-                text = title,
-                style = MiuixAppTheme.typography.headlineSmall.copy(
-                    fontSize = androidx.compose.ui.unit.lerp(28.sp, 18.sp, f),
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = MiuixAppTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 48.dp * f),
-            )
+        Box(
+            modifier = Modifier.height(56.dp).fillMaxWidth(),
+            contentAlignment = BiasAlignment(-1f + f, 0f),
+        ) {
+            MiuixCollapsedTitleRow(title, f, collapsedLeadingContent, collapsedCoverFraction)
         }
     }
 }
@@ -323,6 +360,8 @@ fun SubmenuTopBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     showStatusBarBackground: Boolean = true,
+    collapsedLeadingContent: (@Composable () -> Unit)? = null,
+    collapsedCoverFraction: Float? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MiuixAppTheme.colorScheme
@@ -357,16 +396,17 @@ fun SubmenuTopBar(
                 scrollBehavior = state.scrollBehavior, defaultWindowInsetsPadding = false)
             Box(Modifier.align(Alignment.TopStart).height(56.dp), contentAlignment = Alignment.CenterStart) { backIcon() }
             Box(Modifier.align(Alignment.TopEnd).height(56.dp), contentAlignment = Alignment.CenterEnd) { trailingIcon() }
-            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp).graphicsLayer { alpha = fraction },
-                contentAlignment = Alignment.Center) {
-                Text(title, color = cs.onBackground, style = MiuixAppTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 64.dp))
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(56.dp).graphicsLayer { alpha = fraction },
+                contentAlignment = Alignment.Center,
+            ) {
+                MiuixCollapsedTitleRow(title, fraction, collapsedLeadingContent, collapsedCoverFraction, compact = true)
             }
         } else {
             TopAppBar(title = title, largeTitle = title, titleColor = Color.Transparent,
                 largeTitleColor = Color.Transparent, color = Color.Transparent,
                 scrollBehavior = state.scrollBehavior, defaultWindowInsetsPadding = false)
-            MovingMiuixTitle(title, fraction)
+            MovingMiuixTitle(title, fraction, collapsedLeadingContent, collapsedCoverFraction)
             Box(Modifier.align(Alignment.TopStart).height(56.dp), contentAlignment = Alignment.CenterStart) { backIcon() }
             Box(Modifier.align(Alignment.TopEnd).height(56.dp), contentAlignment = Alignment.CenterEnd) { trailingIcon() }
         }

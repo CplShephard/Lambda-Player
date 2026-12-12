@@ -79,7 +79,6 @@ fun MainContainer(
         var showNowPlaying by remember { mutableStateOf(false) }
         var returnToNowPlayingRoute by remember { mutableStateOf<NavKey?>(null) }
         var miniPlayerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
-        var navigationDockBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
 
         val pagerState = rememberPagerState(
             initialPage = initialLastMainPage.coerceIn(0, bottomNavDestinations.size - 1),
@@ -159,8 +158,6 @@ fun MainContainer(
                     hasMiniPlayer = hasMiniPlayer,
                     onOpenNowPlaying = { showNowPlaying = true },
                     onMiniPlayerBoundsChanged = { miniPlayerBounds = it },
-                    navigationDockBounds = navigationDockBounds,
-                    onNavigationDockBoundsChanged = { navigationDockBounds = it },
                     onTrackClick = { tracks, index, playlistName ->
                         playerViewModel.setQueueAndPlay(tracks, index, playlistName)
                     },
