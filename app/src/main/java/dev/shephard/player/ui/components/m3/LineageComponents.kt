@@ -54,13 +54,18 @@ fun LineageListItem(
     trailingContent: @Composable (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             // No background of its own: the surrounding Card (m3ItemCardColors) provides the
             // colour. An opaque surface fill here used to hide the card entirely.
-            .then(if (onClick != null) Modifier.m3CardPress(shape = RoundedCornerShape(20.dp), onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.m3CardPress(
+                shape = RoundedCornerShape(20.dp),
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start
@@ -110,6 +115,7 @@ fun LineageListItemWithThumbnail(
     trailingText: String? = null,
     trailingIcon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onTrailingClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -118,6 +124,7 @@ fun LineageListItemWithThumbnail(
         supporting = supporting,
         modifier = modifier,
         onClick = onClick,
+        onLongClick = onLongClick,
         leadingContent = {
             Box(
                 modifier = Modifier
@@ -188,15 +195,22 @@ fun LineageHorizontalMediaItem(
     modifier: Modifier = Modifier,
     thumbnailSize: Dp = 128.dp,
     // Custom thumbnail (e.g. a playlist collage). Takes precedence over thumbnailModel.
-    thumbnailContent: (@Composable () -> Unit)? = null
+    thumbnailContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val cardInteractions = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
             .width(thumbnailSize + 16.dp)
             .padding(8.dp)
-            .then(if (onClick != null) Modifier.m3CardPress(shape = RoundedCornerShape(12.dp), overlayColor = Color.White,
-                interactionSource = cardInteractions, showOverlay = false, onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.m3CardPress(
+                shape = RoundedCornerShape(12.dp),
+                overlayColor = Color.White,
+                interactionSource = cardInteractions,
+                showOverlay = false,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ) else Modifier),
         verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -291,6 +305,7 @@ fun LineageGridMediaItem(
     trailingIcon: ImageVector? = null,
     onTrailingClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val cardInteractions = remember { MutableInteractionSource() }
@@ -298,8 +313,14 @@ fun LineageGridMediaItem(
         modifier = modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .then(if (onClick != null) Modifier.m3CardPress(shape = RoundedCornerShape(12.dp), overlayColor = Color.White,
-                interactionSource = cardInteractions, showOverlay = false, onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.m3CardPress(
+                shape = RoundedCornerShape(12.dp),
+                overlayColor = Color.White,
+                interactionSource = cardInteractions,
+                showOverlay = false,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Card(

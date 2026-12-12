@@ -7,7 +7,6 @@ package dev.shephard.player.ui.screens.m3
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -193,21 +192,28 @@ onDismiss: () -> Unit,
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 140.dp.toPx() }
     val configuration = LocalConfiguration.current
-    val dragOffsetInitialHeight = with(density) { configuration.screenHeightDp.dp.toPx() }
-    val dragOffset = remember { Animatable(dragOffsetInitialHeight) }
+    val dragOffset = remember { Animatable(0f) }
+    val enterProgress = remember { Animatable(0f) }
+    val exitProgress = remember { Animatable(0f) }
     val dragScope = rememberCoroutineScope()
 
     var hasEnteredRest by remember { mutableStateOf(false) }
+    var morphStarted by remember { mutableStateOf(false) }
     val enterSpring = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 180f) }
-
-    LaunchedEffect(Unit) {
-        hasEnteredRest = false
-        dragOffset.animateTo(0f, animationSpec = enterSpring)
-        hasEnteredRest = true
-    }
 
     var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
     val screenHeightPx = measuredHeightPx
+    LaunchedEffect(collapsedBounds) {
+        if (!morphStarted) {
+            morphStarted = true
+            enterProgress.snapTo(if (collapsedBounds != null) 0f else 0.88f)
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 460, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
+            hasEnteredRest = true
+        }
+    }
 
     var isInteractingWithSheet by remember { mutableStateOf(false) }
     val isFullyExpanded by remember { derivedStateOf { hasEnteredRest && !isInteractingWithSheet && dragOffset.value <= 0.5f } }
@@ -220,8 +226,11 @@ onDismiss: () -> Unit,
     val dismissWithAnimation: () -> Unit = {
         dragScope.launch {
             val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-            val duration = (remaining / screenHeightPx * 220).toLong().coerceIn(120L, 220L)
-            dragOffset.animateTo(targetValue = screenHeightPx, animationSpec = tween(durationMillis = duration.toInt(), easing = FastOutLinearInEasing))
+            val duration = (remaining / screenHeightPx * 320).toLong().coerceIn(180L, 320L)
+            exitProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = duration.toInt(), easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            )
             onDismiss()
         }
     }
@@ -246,13 +255,40 @@ onDismiss: () -> Unit,
     .fillMaxSize()
     .onSizeChanged { measuredHeightPx = it.height.toFloat() }
     .graphicsLayer {
-        val p = (dragOffset.value / screenHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        translationY = dragOffset.value.coerceAtLeast(0f)
-        alpha = (1f - p * .22f).coerceIn(0f, 1f)
-        shape = RoundedCornerShape(sheetCornerRadius)
+        val enter = enterProgress.value.coerceIn(0f, 1f)
+        val exit = exitProgress.value.coerceIn(0f, 1f)
+        val source = collapsedBounds
+        val canMorph = source != null && size.width > 0f && size.height > 0f
+        val compactScaleX = if (canMorph) (source!!.width / size.width).coerceIn(0.05f, 1f) else 1f
+        val compactScaleY = if (canMorph) (source!!.height / size.height).coerceIn(0.05f, 1f) else 1f
+        val compactX = if (canMorph) source!!.left else 0f
+        val compactY = if (canMorph) source!!.top else screenHeightPx * 0.08f
+        val exitTargetY = if (canMorph) compactY else screenHeightPx
+        val enterX = compactX * (1f - enter)
+        val enterY = compactY * (1f - enter)
+        val exitX = compactX * exit
+        val exitY = dragOffset.value + (exitTargetY - dragOffset.value) * exit
+        translationX = if (exit > 0f) exitX else enterX
+        translationY = if (exit > 0f) exitY else enterY + dragOffset.value.coerceAtLeast(0f)
+        scaleX = if (exit > 0f) 1f + (compactScaleX - 1f) * exit else compactScaleX + (1f - compactScaleX) * enter
+        scaleY = if (exit > 0f) 1f + (compactScaleY - 1f) * exit else compactScaleY + (1f - compactScaleY) * enter
+        transformOrigin = TransformOrigin(0f, 0f)
+        val corner = when {
+            exit > 0f -> (28f * exit).dp
+            !hasEnteredRest -> (28f * (1f - enter)).dp
+            else -> sheetCornerRadius
+        }
+        shape = RoundedCornerShape(corner)
         clip = true
+        alpha = if (exit > 0f) 1f - (exit * 0.08f) else enter
     }
-    .background(nowPlayingBackground)
+    .background(
+        lerp(
+            lerp(MaterialTheme.colorScheme.surfaceContainerHigh, Color(state.glowColorArgb), 0.32f),
+            nowPlayingBackground,
+            if (exitProgress.value > 0f) 1f - exitProgress.value else enterProgress.value,
+        ),
+    )
     .draggable(
     orientation = Orientation.Vertical,
     state = rememberDraggableState { delta ->

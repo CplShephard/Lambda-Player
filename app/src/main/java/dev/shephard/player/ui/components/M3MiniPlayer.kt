@@ -61,6 +61,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -88,7 +91,8 @@ fun M3MiniPlayer(
     onPreviousClick: () -> Unit = {},
     onSeekPreview: (Long) -> Unit = {},
     onSeekCommit: (Long) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onBoundsChanged: (Rect) -> Unit = {},
 ) {
     val track: AudioTrack = state.currentTrack ?: return
     val progress by progressFlow.collectAsState()
@@ -123,7 +127,7 @@ fun M3MiniPlayer(
             color = miniSurface,
             tonalElevation = 3.dp,
             shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) },
         ) {
             Column {
                 MiniPlayerM3Row(

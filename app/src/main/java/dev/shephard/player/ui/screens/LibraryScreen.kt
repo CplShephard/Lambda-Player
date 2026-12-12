@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -32,14 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.getValue
 import coil.compose.AsyncImage
 import dev.shephard.player.data.AudioTrack
@@ -400,22 +392,8 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
                     onRefresh = refreshLibrary,
                     modifier = Modifier.fillMaxSize(),
                     pullToRefreshState = miuixPullRefreshState,
-                    // Hide the stock threshold capsule (its four round line caps read as bright
-                    // white dots on dark themes) and draw one restrained accent ring instead.
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    circleSize = 20.dp,
-                    refreshTexts = listOf("", "", "", ""),
-                    refreshTextStyle = androidx.compose.ui.text.TextStyle(
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                    ),
                     content = pagerContent,
                 )
-                if (miuixPullRefreshState.refreshState != top.yukonga.miuix.kmp.basic.RefreshState.Idle) {
-                    MiuixLibraryPullRefreshIndicator(
-                        state = miuixPullRefreshState,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
-                    )
-                }
             }
         } else {
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
@@ -529,45 +507,5 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
             text = { Text(strings.deleteTrackConfirm) },
             dismissButton = { TextButton(onClick = { deleteTrack = null }) { Text(strings.cancel) } },
             confirmButton = { TextButton(onClick = confirmWithScan) { Text(strings.delete) } })
-    }
-}
-
-
-@Composable
-private fun MiuixLibraryPullRefreshIndicator(
-    state: top.yukonga.miuix.kmp.basic.PullToRefreshState,
-    modifier: Modifier = Modifier,
-) {
-    val isRefreshing = state.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Refreshing
-    val rotation = if (isRefreshing) {
-        val transition = rememberInfiniteTransition(label = "miuixLibraryPullRefresh")
-        val angle by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing)),
-            label = "miuixLibraryPullRefreshRotation",
-        )
-        angle
-    } else 0f
-    val color = MiuixAppTheme.colorScheme.primary
-    Canvas(modifier.size(24.dp)) {
-        val stroke = 2.5.dp.toPx()
-        val inset = stroke / 2f
-        val diameter = (size.minDimension - stroke).coerceAtLeast(1f)
-        val progress = if (isRefreshing) 1f else state.pullProgress.coerceIn(0f, 1f)
-        val alpha = if (isRefreshing) 1f else ((progress - 0.08f) / 0.92f).coerceIn(0f, 1f)
-        if (alpha <= 0f) return@Canvas
-        val sweep = if (isRefreshing) 285f else (progress * 300f).coerceIn(0f, 300f)
-        rotate(if (isRefreshing) rotation else 0f) {
-            drawArc(
-                color = color.copy(alpha = alpha),
-                startAngle = -90f,
-                sweepAngle = sweep,
-                useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
-                size = androidx.compose.ui.geometry.Size(diameter, diameter),
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
     }
 }

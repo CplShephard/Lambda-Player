@@ -100,6 +100,7 @@ import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.navigation.coverTransitionTarget
+import dev.shephard.player.ui.navigation.playlistPlayTransitionKey
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.i18n.Strings
 import dev.shephard.player.ui.screens.LocalPlaylist
@@ -131,6 +132,7 @@ internal fun M3PlaylistDetail(
     isHomeSimplified: Boolean = false,
     isAlbum: Boolean = false,
     coverTransitionKey: String? = null,
+    playTransitionKey: String? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager(context) }
@@ -396,6 +398,7 @@ internal fun M3PlaylistDetail(
                     canEdit = canEdit,
                     isAlbum = isAlbum,
                     coverTransitionKey = coverTransitionKey,
+                    playTransitionKey = playTransitionKey,
                     onPickCover = { coverPicker.launch(arrayOf("image/*", "video/mp4")) },
                     onPlayAll = onPlayAll,
                     onPlayRemix = onPlayRemix,
@@ -489,7 +492,7 @@ internal fun M3PlaylistDetail(
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)),
-                                contentAlignment = Alignment.Center
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Filled.Edit, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                             }
@@ -517,8 +520,13 @@ internal fun M3PlaylistDetail(
                     ) {
                         Button(
                             onClick = onPlayAll,
+                            shape = RoundedCornerShape(12.dp),
                             enabled = displayTracks.isNotEmpty(),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).then(
+                                if (playTransitionKey != null && displayTracks.isNotEmpty()) {
+                                    Modifier.coverTransitionTarget(playTransitionKey, cornerRadius = 12.dp)
+                                } else Modifier
+                            ),
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
@@ -533,19 +541,17 @@ internal fun M3PlaylistDetail(
                             Spacer(Modifier.width(6.dp))
                             Text(strings.remix, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (canEdit) {
-                            OutlinedButton(
-                                onClick = { showAddTracks = true },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(strings.addTracks, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
                     }
 
                     if (canEdit) {
+                        OutlinedButton(
+                            onClick = { showAddTracks = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.addTracks, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -626,6 +632,7 @@ private fun M3PlaylistLandscapeHeader(
     canEdit: Boolean,
     isAlbum: Boolean,
     coverTransitionKey: String? = null,
+    playTransitionKey: String? = null,
     onPickCover: () -> Unit,
     onPlayAll: () -> Unit,
     onPlayRemix: () -> Unit,
@@ -678,7 +685,16 @@ private fun M3PlaylistLandscapeHeader(
         Text("${tracks.size} ${strings.trackCount}", style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPlayAll, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f)) {
+            Button(
+                onClick = onPlayAll,
+                shape = RoundedCornerShape(12.dp),
+                enabled = tracks.isNotEmpty(),
+                modifier = Modifier.weight(1f).then(
+                    if (playTransitionKey != null && tracks.isNotEmpty()) {
+                        Modifier.coverTransitionTarget(playTransitionKey, cornerRadius = 12.dp)
+                    } else Modifier
+                ),
+            ) {
                 Icon(Icons.Filled.PlayArrow, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(strings.play, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -738,7 +754,11 @@ private fun M3PlaylistTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .m3CardPress(shape = RoundedCornerShape(20.dp), onClick = onClick)
+                .m3CardPress(
+                    shape = RoundedCornerShape(20.dp),
+                    onLongClick = onMore,
+                    onClick = onClick,
+                )
                 .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -786,9 +806,6 @@ private fun M3PlaylistTrackRow(
                         .size(28.dp)
                         .then(dragHandleModifier)
                 )
-            }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Filled.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -849,6 +866,7 @@ fun PlaylistDetailScreenM3(
     M3PlaylistDetail(
         playlist = pl,
         coverTransitionKey = coverTransitionKey,
+        playTransitionKey = playlistPlayTransitionKey(index),
         allTracks = tracks,
         plTracks = plTracks,
         strings = strings,
