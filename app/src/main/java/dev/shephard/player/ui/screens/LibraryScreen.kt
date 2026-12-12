@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -28,6 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.runtime.getValue
 import coil.compose.AsyncImage
 import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.LibraryViewModel
@@ -91,6 +101,8 @@ fun LibraryScreen(
     val playlistLayout by prefs.playlistsLayout.collectAsState(initial = dev.shephard.player.player.LayoutMode.LIST)
     val albumLayout by prefs.albumsLayout.collectAsState(initial = dev.shephard.player.player.LayoutMode.LIST)
     val refreshing by libraryViewModel.isLoading.collectAsState()
+    val miuixPullRefreshState = top.yukonga.miuix.kmp.basic.rememberPullToRefreshState()
+    val m3PullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     var manualRefreshIndicator by remember { mutableStateOf(false) }
     val songSort by prefs.librarySongSort.collectAsState(initial = 0)
     val sortDescending by prefs.librarySortDescending.collectAsState(initial = false)
@@ -209,11 +221,11 @@ fun LibraryScreen(
                 labels.forEach { (index, label) ->
                     val selected = selectedTab == index
                     val chipBackground by androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
                         animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipBackground",
                     )
                     val chipText by androidx.compose.animation.animateColorAsState(
-                        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipText",
                     )
                     val chipBorder by androidx.compose.animation.animateColorAsState(
@@ -221,10 +233,23 @@ fun LibraryScreen(
                         animationSpec = androidx.compose.animation.core.tween(220), label = "libraryChipBorder",
                     )
                     FilterChip(
-                        selected = selected, onClick = { selectTab(index) }, label = { Text(label, maxLines = 1) },
+                        selected = selected,
+                        onClick = { selectTab(index) },
+                        label = {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = chipBackground, selectedContainerColor = chipBackground,
-                            labelColor = chipText, selectedLabelColor = chipText,
+                            containerColor = chipBackground,
+                            selectedContainerColor = chipBackground,
+                            labelColor = chipText,
+                            selectedLabelColor = chipText,
                         ),
                         border = androidx.compose.foundation.BorderStroke(1.dp, chipBorder),
                     )
@@ -366,17 +391,43 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
             }
         }
         if (useMiuix) {
-            top.yukonga.miuix.kmp.basic.PullToRefresh(
-                isRefreshing = refreshing || manualRefreshIndicator, onRefresh = refreshLibrary,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                color = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                refreshTexts = listOf(strings.pullToRefresh, strings.releaseToRefresh, strings.refreshing, strings.refreshComplete),
-                content = pagerContent,
-            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                top.yukonga.miuix.kmp.basic.PullToRefresh(
+                    isRefreshing = refreshing || manualRefreshIndicator,
+                    onRefresh = refreshLibrary,
+                    modifier = Modifier.fillMaxSize(),
+                    pullToRefreshState = miuixPullRefreshState,
+                    // Hide the stock threshold capsule (its four round line caps read as bright
+                    // white dots on dark themes) and draw one restrained accent ring instead.
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    circleSize = 20.dp,
+                    refreshTexts = listOf("", "", "", ""),
+                    refreshTextStyle = androidx.compose.ui.text.TextStyle(
+                        color = androidx.compose.ui.graphics.Color.Transparent,
+                    ),
+                    content = pagerContent,
+                )
+                if (miuixPullRefreshState.refreshState != top.yukonga.miuix.kmp.basic.RefreshState.Idle) {
+                    MiuixLibraryPullRefreshIndicator(
+                        state = miuixPullRefreshState,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp),
+                    )
+                }
+            }
         } else {
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                isRefreshing = refreshing || manualRefreshIndicator, onRefresh = refreshLibrary,
-                modifier = Modifier.weight(1f).fillMaxWidth(), content = { pagerContent() },
+                isRefreshing = refreshing || manualRefreshIndicator,
+                onRefresh = refreshLibrary,
+                state = m3PullRefreshState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                indicator = {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.LoadingIndicator(
+                        state = m3PullRefreshState,
+                        isRefreshing = refreshing || manualRefreshIndicator,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                },
+                content = { pagerContent() },
             )
         }
     }
@@ -475,5 +526,45 @@ if (group == null && displayLayout == dev.shephard.player.player.LayoutMode.GRID
             text = { Text(strings.deleteTrackConfirm) },
             dismissButton = { TextButton(onClick = { deleteTrack = null }) { Text(strings.cancel) } },
             confirmButton = { TextButton(onClick = confirmWithScan) { Text(strings.delete) } })
+    }
+}
+
+
+@Composable
+private fun MiuixLibraryPullRefreshIndicator(
+    state: top.yukonga.miuix.kmp.basic.PullToRefreshState,
+    modifier: Modifier = Modifier,
+) {
+    val isRefreshing = state.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Refreshing
+    val rotation = if (isRefreshing) {
+        val transition = rememberInfiniteTransition(label = "miuixLibraryPullRefresh")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(animation = tween(900, easing = LinearEasing)),
+            label = "miuixLibraryPullRefreshRotation",
+        )
+        angle
+    } else 0f
+    val color = MiuixAppTheme.colorScheme.primary
+    Canvas(modifier.size(24.dp)) {
+        val stroke = 2.5.dp.toPx()
+        val inset = stroke / 2f
+        val diameter = (size.minDimension - stroke).coerceAtLeast(1f)
+        val progress = if (isRefreshing) 1f else state.pullProgress.coerceIn(0f, 1f)
+        val alpha = if (isRefreshing) 1f else ((progress - 0.08f) / 0.92f).coerceIn(0f, 1f)
+        if (alpha <= 0f) return@Canvas
+        val sweep = if (isRefreshing) 285f else (progress * 300f).coerceIn(0f, 300f)
+        rotate(if (isRefreshing) rotation else 0f) {
+            drawArc(
+                color = color.copy(alpha = alpha),
+                startAngle = -90f,
+                sweepAngle = sweep,
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(diameter, diameter),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
     }
 }

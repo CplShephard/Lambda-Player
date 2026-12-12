@@ -105,6 +105,8 @@ import dev.shephard.player.ui.screens.encodePlaylists
 import dev.shephard.player.ui.screens.ensureLikedSongsPlaylist
 import dev.shephard.player.ui.screens.parsePlaylists
 import dev.shephard.player.ui.screens.resolvePlaylistTracks
+import dev.shephard.player.ui.navigation.coverTransitionSource
+import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -464,6 +466,7 @@ fun PlaylistScreenM3(
                                                     playlist = pl,
                                                     plTracks = plTracks,
                                                     strings = strings,
+                                                    transitionKey = playlistCoverTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onMore = { playlistMenuIndex = realIdx },
                                                     onPlay = { playPlaylist(pl, plTracks) },
@@ -488,6 +491,7 @@ fun PlaylistScreenM3(
                                                     playlist = pl,
                                                     plTracks = plTracks,
                                                     strings = strings,
+                                                    transitionKey = playlistCoverTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onMore = { playlistMenuIndex = realIdx },
                                                     onPlay = { playPlaylist(pl, plTracks) },
@@ -509,6 +513,7 @@ fun PlaylistScreenM3(
                                                     playlist = pl,
                                                     plTracks = plTracks,
                                                     strings = strings,
+                                                    transitionKey = playlistCoverTransitionKey(realIdx),
                                                     onClick = { onOpenPlaylistDetail(realIdx) },
                                                     onMore = { playlistMenuIndex = realIdx },
                                                     onPlay = { playPlaylist(pl, plTracks) },
@@ -577,6 +582,7 @@ private fun PlaylistRowM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
+    transitionKey: String,
     onClick: () -> Unit,
     onMore: () -> Unit,
     onPlay: () -> Unit,
@@ -599,6 +605,16 @@ private fun PlaylistRowM3(
                 modifier = Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
+                    .coverTransitionSource(transitionKey) {
+                        PlaylistCoverArt(
+                            coverUri = playlist.coverUri,
+                            tracks = plTracks,
+                            modifier = Modifier.fillMaxSize(),
+                            placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                            placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fallback = { Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(24.dp)) },
+                        )
+                    }
             ) {
                 PlaylistCoverArt(
                     coverUri = playlist.coverUri,
@@ -646,6 +662,7 @@ private fun PlaylistGridCardM3(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     strings: dev.shephard.player.ui.i18n.Strings,
+    transitionKey: String,
     onClick: () -> Unit,
     onMore: () -> Unit,
     onPlay: () -> Unit,
@@ -668,6 +685,16 @@ private fun PlaylistGridCardM3(
             PlaylistCoverArt(
                 coverUri = playlist.coverUri,
                 tracks = plTracks,
+                modifier = Modifier.fillMaxSize().coverTransitionSource(transitionKey) {
+                    PlaylistCoverArt(
+                        coverUri = playlist.coverUri,
+                        tracks = plTracks,
+                        modifier = Modifier.fillMaxSize(),
+                        placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                        placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fallback = { Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp)) },
+                    )
+                },
                 placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                 placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 fallback = {

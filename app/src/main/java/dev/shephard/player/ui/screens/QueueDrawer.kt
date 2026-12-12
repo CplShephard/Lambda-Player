@@ -59,10 +59,21 @@ fun QueueDrawer(playerViewModel: PlayerViewModel, useMiuix: Boolean, onDismiss: 
     val current = state.currentQueueIndex.coerceIn(0, (state.queue.size - 1).coerceAtLeast(0))
     val entries = remember { mutableStateListOf<QueueEntry>() }
     var drag by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    LaunchedEffect(state.queue, current) {
-        if (drag == null) {
+    LaunchedEffect(state.queue, current, drag == null) {
+        if (drag != null) return@LaunchedEffect
+        val visibleQueue = state.queue.drop(current)
+        if (entries.map { it.track.id } != visibleQueue.map { it.id }) {
+            // Keep the 7.0 local reorder snapshot while a drag is active, then reconcile it with
+            // the authoritative queue after commits, playback advances, or queue edits.
             entries.clear()
-            entries.addAll(state.queue.drop(current).mapIndexed { i, track -> QueueEntry(current + i, track) })
+            entries.addAll(visibleQueue.mapIndexed { i, track -> QueueEntry(current + i, track) })
+        } else {
+            // Library rescans can replace track metadata without changing queue order. Refresh the
+            // row data in place so album art/title updates do not reset the drawer's list state.
+            visibleQueue.forEachIndexed { index, track ->
+                val entry = entries.getOrNull(index) ?: return@forEachIndexed
+                if (entry.track != track) entries[index] = entry.copy(track = track)
+            }
         }
     }
     val listState = rememberLazyListState()

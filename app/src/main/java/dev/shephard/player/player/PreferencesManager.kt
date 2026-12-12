@@ -638,6 +638,7 @@ class PreferencesManager(private val context: Context) {
             putOrRemove("artist", overrideData.artist)
             putOrRemove("album", overrideData.album)
             putOrRemove("coverUri", overrideData.coverUri)
+            putOrRemove("genre", overrideData.genre)
             putOrRemove("sourcePath", overrideData.sourcePath)
             if (overrideData.sourceDateAdded == null) entry.remove("sourceDateAdded")
             else entry.put("sourceDateAdded", overrideData.sourceDateAdded)

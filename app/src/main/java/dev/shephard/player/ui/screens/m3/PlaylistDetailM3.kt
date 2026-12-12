@@ -99,6 +99,8 @@ import dev.shephard.player.ui.components.m3.m3ItemCardColors
 import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.coverTransitionTarget
+import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.i18n.Strings
 import dev.shephard.player.ui.screens.LocalPlaylist
 import dev.shephard.player.ui.screens.encodePlaylists
@@ -128,6 +130,7 @@ internal fun M3PlaylistDetail(
     onChangeSort: (String) -> Unit = {},
     isHomeSimplified: Boolean = false,
     isAlbum: Boolean = false,
+    coverTransitionKey: String? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferencesManager(context) }
@@ -392,6 +395,7 @@ internal fun M3PlaylistDetail(
                     strings = strings,
                     canEdit = canEdit,
                     isAlbum = isAlbum,
+                    coverTransitionKey = coverTransitionKey,
                     onPickCover = { coverPicker.launch(arrayOf("image/*", "video/mp4")) },
                     onPlayAll = onPlayAll,
                     onPlayRemix = onPlayRemix,
@@ -464,6 +468,7 @@ internal fun M3PlaylistDetail(
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .coverTransitionTarget(coverTransitionKey)
                             .then(if (canEdit) Modifier.clickable { coverPicker.launch(arrayOf("image/*", "video/mp4")) } else Modifier),
                     ) {
                         PlaylistCoverArt(
@@ -620,6 +625,7 @@ private fun M3PlaylistLandscapeHeader(
     strings: Strings,
     canEdit: Boolean,
     isAlbum: Boolean,
+    coverTransitionKey: String? = null,
     onPickCover: () -> Unit,
     onPlayAll: () -> Unit,
     onPlayRemix: () -> Unit,
@@ -638,6 +644,7 @@ private fun M3PlaylistLandscapeHeader(
         Box(
             modifier = Modifier.fillMaxWidth(0.78f).aspectRatio(1f)
                 .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+                .coverTransitionTarget(coverTransitionKey)
                 .then(if (canEdit) Modifier.clickable(onClick = onPickCover) else Modifier),
         ) {
             PlaylistCoverArt(
@@ -798,6 +805,7 @@ private fun M3PlaylistTrackRow(
 fun PlaylistDetailScreenM3(
     index: Int,
     onBack: () -> Unit,
+    coverTransitionKey: String = playlistCoverTransitionKey(index),
     onTrackClick: (List<AudioTrack>, Int, String?) -> Unit = { _, _, _ -> },
     onPlaylistRemixClick: (List<AudioTrack>, String?) -> Unit = { _, _ -> },
     libraryViewModel: LibraryViewModel = viewModel(),
@@ -840,6 +848,7 @@ fun PlaylistDetailScreenM3(
 
     M3PlaylistDetail(
         playlist = pl,
+        coverTransitionKey = coverTransitionKey,
         allTracks = tracks,
         plTracks = plTracks,
         strings = strings,

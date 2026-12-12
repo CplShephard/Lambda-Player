@@ -1,6 +1,7 @@
 package dev.shephard.player.ui.components
 
 import dev.shephard.player.ui.components.m3.m3CardPress
+import dev.shephard.player.ui.components.miuixWidgetClick
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,6 +114,9 @@ fun rememberRecentTracks(tracks: List<AudioTrack>, history: List<ListenEvent>, l
     return recent
 }
 
+/** Fewer recommendations than this are too repetitive to justify a dedicated daily-mix block. */
+internal const val MIN_HOME_MIX_TRACKS = 5
+
 /** Pixel-inspired mix header and album-art preview, using Lambda's actual local queue. */
 @Composable
 fun HomeYourMix(
@@ -123,6 +127,8 @@ fun HomeYourMix(
     onRemix: (List<AudioTrack>) -> Unit,
     onPlay: (List<AudioTrack>, Int) -> Unit,
 ) {
+    if (!isLoading && tracks.size < MIN_HOME_MIX_TRACKS) return
+
     val strings = LocalStrings.current
     val day = Calendar.getInstance().let { it.get(Calendar.YEAR) * 366 + it.get(Calendar.DAY_OF_YEAR) }
     val pattern = CollagePattern.entries[day % CollagePattern.entries.size]
@@ -153,13 +159,20 @@ fun HomeYourMix(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val shuffleShape = RoundedCornerShape(if (compact) 22.dp else 28.dp)
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(end = 12.dp).size(if (compact) 56.dp else 72.dp)
-                    .clip(RoundedCornerShape(if (compact) 22.dp else 28.dp))
+                    .clip(shuffleShape)
                     .background(if (tracks.isNotEmpty()) accent else surface)
-                    .clickable(enabled = tracks.isNotEmpty()) {
-                        onRemix(tracks)
-                    },
+                    .then(
+                        if (useMiuix) Modifier.miuixWidgetClick(
+                            enabled = tracks.isNotEmpty(),
+                            pressScale = 0.94f,
+                            maxTiltDegrees = 7f,
+                            shape = shuffleShape,
+                        ) { onRemix(tracks) }
+                        else Modifier.clickable(enabled = tracks.isNotEmpty()) { onRemix(tracks) }
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Shuffle, contentDescription = strings.shuffle,
@@ -212,7 +225,7 @@ private fun PixelMixCollage(
         val track = tracks.getOrNull(index) ?: return
         Box(modifier.size(minOf(width, height)).graphicsLayer { rotationZ = rotation }.clip(shape)
             .background(surface).then(
-                if (useMiuix) Modifier.clickable { onPlay(tracks, index) }
+                if (useMiuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape) { onPlay(tracks, index) }
                 else Modifier.m3CardPress(shape = shape, overlayColor = Color.White) { onPlay(tracks, index) }
             ), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.MusicNote, null, tint = accent.copy(alpha = .5f), modifier = Modifier.size(32.dp))
@@ -253,13 +266,17 @@ fun HomeListeningTime(totalMs: Long, useMiuix: Boolean, onClick: () -> Unit, com
     val accent = if (useMiuix) MiuixAppTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
     val surface = if (useMiuix) MiuixAppTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer
     val ink = if (useMiuix) MiuixAppTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onPrimaryContainer
-    val totalSeconds = (totalMs / 1000).coerceAtLeast(0)
-    val time = if (totalSeconds >= 3600) "%d%s %02d%s".format(totalSeconds / 3600, strings.hourShort, totalSeconds / 60 % 60, strings.minuteShort)
-        else "%d%s %02d%s".format(totalSeconds / 60, strings.minuteShort, totalSeconds % 60, strings.secondShort)
+    val totalSeconds = (totalMs.coerceAtLeast(0L) / 1000L)
+    val totalHours = totalSeconds / 3600L
+    val time = if (totalHours > 0L) {
+        "${totalHours}${strings.hourShort} ${((totalSeconds / 60L) % 60L).toString().padStart(2, '0')}${strings.minuteShort}"
+    } else {
+        "${totalSeconds / 60L}${strings.minuteShort} ${(totalSeconds % 60L).toString().padStart(2, '0')}${strings.secondShort}"
+    }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(26.dp))
             .background(Brush.linearGradient(listOf(surface, accent.copy(alpha = .24f))))
-            .then(if (useMiuix) Modifier.clickable(onClick = onClick)
+            .then(if (useMiuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(26.dp), onClick = onClick)
                 else Modifier.m3CardPress(shape = RoundedCornerShape(26.dp), onClick = onClick))
             .padding(if (compact) 12.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -270,7 +287,14 @@ fun HomeListeningTime(totalMs: Long, useMiuix: Boolean, onClick: () -> Unit, com
         Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
         Column(Modifier.weight(1f)) {
             Text(strings.totalListeningTime, color = ink.copy(alpha = .72f), style = MaterialTheme.typography.labelLarge, maxLines = 2)
-            Text(time, color = ink, fontSize = if (compact) 21.sp else 25.sp, fontWeight = FontWeight.Bold)
+            Text(
+                time,
+                color = ink,
+                fontSize = if (compact) 21.sp else 25.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Icon(Icons.Filled.AutoAwesome, null, tint = accent, modifier = Modifier.size(if (compact) 20.dp else 23.dp))
     }

@@ -72,6 +72,8 @@ import dev.shephard.player.ui.components.MiuixTopBar
 import dev.shephard.player.ui.components.captureForTopBarBlur
 import dev.shephard.player.ui.components.rememberCollapsingTopBarState
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.coverTransitionSource
+import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.miuix.Icon
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import dev.shephard.player.ui.miuix.Text
@@ -163,6 +165,9 @@ fun HomeScreen(
                                         tracks = tracks,
                                         likedIds = likedIds,
                                         compact = isLandscape,
+                                        transitionKeyForPlaylist = { pl ->
+                                            playlistCoverTransitionKey(dev.shephard.player.ui.screens.ensureLikedSongsPlaylist(rawPlaylists, strings).indexOf(pl))
+                                        },
                                         onPlaylistClick = { pl ->
                                             val i = dev.shephard.player.ui.screens.ensureLikedSongsPlaylist(rawPlaylists, strings).indexOf(pl)
                                             if (i >= 0) onOpenPlaylistDetail(i)
@@ -510,6 +515,7 @@ private fun FeaturedPlaylistsSection(
     tracks: List<AudioTrack>,
     likedIds: List<Long>,
     compact: Boolean = false,
+    transitionKeyForPlaylist: (LocalPlaylist) -> String,
     onPlaylistClick: (LocalPlaylist) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { playlists.size })
@@ -532,7 +538,13 @@ private fun FeaturedPlaylistsSection(
         ) { page ->
             val pl = playlists[page]
             val plTracks = remember(pl, tracks, likedIds) { resolvePlaylistTracks(pl, tracks, likedIds) }
-            FeaturedPlaylistCard(playlist = pl, plTracks = plTracks, compact = compact, onClick = { onPlaylistClick(pl) })
+            FeaturedPlaylistCard(
+                playlist = pl,
+                plTracks = plTracks,
+                compact = compact,
+                transitionKey = transitionKeyForPlaylist(pl),
+                onClick = { onPlaylistClick(pl) },
+            )
         }
     }
 }
@@ -542,6 +554,7 @@ private fun FeaturedPlaylistCard(
     playlist: LocalPlaylist,
     plTracks: List<AudioTrack>,
     compact: Boolean = false,
+    transitionKey: String,
     onClick: () -> Unit
 ) {
     Box(
@@ -556,7 +569,16 @@ private fun FeaturedPlaylistCard(
         PlaylistCoverArt(
             coverUri = playlist.coverUri,
             tracks = plTracks,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().coverTransitionSource(transitionKey) {
+                PlaylistCoverArt(
+                    coverUri = playlist.coverUri,
+                    tracks = plTracks,
+                    modifier = Modifier.fillMaxSize(),
+                    placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
+                    placeholderIconColor = MiuixAppTheme.colorScheme.primary,
+                    fallback = { Icon(Icons.Filled.LibraryMusic, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(48.dp)) },
+                )
+            },
             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
             placeholderIconColor = MiuixAppTheme.colorScheme.primary,
             fallback = {

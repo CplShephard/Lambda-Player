@@ -111,6 +111,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.NavKey
 import top.yukonga.miuix.kmp.nav.core.NavEntryBuilder
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
+import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -150,6 +151,10 @@ fun NavGraph(
     onTrackClick: (List<AudioTrack>, Int, String?) -> Unit = { _, _, _ -> },
     onPlaylistRemixClick: (List<AudioTrack>, String?) -> Unit = { _, _ -> }
 ) {
+    val coverTransitionCoordinator = LocalCoverTransitionCoordinator.current
+    val coverDetailFadeTransition = remember {
+        navGraphicsTransition { scope -> alpha = navCoverDetailFade(scope) }
+    }
     val predictiveBackAnimation by preferences.predictiveBackAnimation
         .collectAsState(initial = PredictiveBackAnimation.MIUIX)
     val predictiveBackExitDirection = effectiveExitDirection(predictiveBackAnimation)
@@ -211,7 +216,7 @@ fun NavGraph(
 
     val overlayHeight = remember { mutableStateOf(0.dp) }
     val overlayDensity = LocalDensity.current
-    val entryContent = remember(backStack, useMiuix, swipeBackDirection, interceptPredictiveBack) {
+    val entryContent = remember(backStack, useMiuix, swipeBackDirection, interceptPredictiveBack, coverDetailFadeTransition) {
         val block: NavEntryBuilder.() -> Unit = {
             entry<MainRoute> {
                 NavEntryBackHandler(interceptPredictiveBack, ::pop) {
@@ -237,7 +242,10 @@ fun NavGraph(
                                                 playerViewModel = playerViewModel,
                                                 hasMiniPlayer = hasMiniPlayer,
                                                 onTrackClick = onTrackClick,
-                                                onOpenPlaylistDetail = { push(PlaylistDetailRoute(it)) },
+                                                onOpenPlaylistDetail = { index ->
+                                                    coverTransitionCoordinator?.startOpening(playlistCoverTransitionKey(index))
+                                                    push(PlaylistDetailRoute(index))
+                                                },
                                                 onOpenStats = { push(StatsRoute) },
                                             )
                                         } else {
@@ -246,7 +254,10 @@ fun NavGraph(
                                                 playerViewModel = playerViewModel,
                                                 hasMiniPlayer = hasMiniPlayer,
                                                 onTrackClick = onTrackClick,
-                                                onOpenPlaylistDetail = { push(PlaylistDetailRoute(it)) },
+                                                onOpenPlaylistDetail = { index ->
+                                                    coverTransitionCoordinator?.startOpening(playlistCoverTransitionKey(index))
+                                                    push(PlaylistDetailRoute(index))
+                                                },
                                                 onOpenStats = { push(StatsRoute) },
                                             )
                                         }
@@ -257,8 +268,14 @@ fun NavGraph(
                                             hasMiniPlayer = hasMiniPlayer,
                                             onTrackClick = onTrackClick,
                                             onPlaylistRemixClick = onPlaylistRemixClick,
-                                            onOpenPlaylistDetail = { push(PlaylistDetailRoute(it)) },
-                                            onOpenAlbumDetail = { id, album, artist -> push(AlbumDetailRoute(id, album, artist)) },
+                                            onOpenPlaylistDetail = { index ->
+                                                coverTransitionCoordinator?.startOpening(playlistCoverTransitionKey(index))
+                                                push(PlaylistDetailRoute(index))
+                                            },
+                                            onOpenAlbumDetail = { id, album, artist ->
+                                                coverTransitionCoordinator?.startOpening(albumCoverTransitionKey(id, album, artist))
+                                                push(AlbumDetailRoute(id, album, artist))
+                                            },
                                         )
                                         2 -> if (useMiuix) {
                                             SettingsScreen(
@@ -356,8 +373,10 @@ fun NavGraph(
                     }
                 }
             }
-            entry<AlbumDetailRoute>(swipeDismiss = swipeBackDirection) { route ->
+            entry<AlbumDetailRoute>(transition = coverDetailFadeTransition, swipeDismiss = swipeBackDirection) { route ->
                 NavEntryBackHandler(interceptPredictiveBack, ::pop) {
+                    val coverKey = albumCoverTransitionKey(route.albumId, route.title, route.artist)
+                    ObserveCoverTransitionBack(coverKey)
                     val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
                     val albumBackdrop = dev.shephard.player.ui.glass.rememberAppBlurBackdrop(LocalBlurEnabled.current)
                     Box(Modifier.fillMaxSize()) {
@@ -365,25 +384,30 @@ fun NavGraph(
                             dev.shephard.player.ui.screens.AlbumDetailScreen(
                                 albumId = route.albumId, albumName = route.title, artist = route.artist,
                                 useMiuix = useMiuix, player = playerViewModel, onBack = ::pop,
+                                coverTransitionKey = coverKey,
                             )
                         }
-                        if (isLandscape) {
-                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.5f)) {
-                                CompositionLocalProvider(LocalContentBackdrop provides albumBackdrop) {
-                                    MiniPlayerHost(
-                                        playerViewModel = playerViewModel,
-                                        useMiuix = useMiuix,
-                                        onOpenNowPlaying = onOpenNowPlaying,
-                                        onBoundsChanged = onMiniPlayerBoundsChanged,
-                                    )
-                                }
+                        Box(
+                            Modifier
+                                .align(if (isLandscape) Alignment.BottomStart else Alignment.BottomCenter)
+                                .fillMaxWidth(if (isLandscape) 0.5f else 1f)
+                        ) {
+                            CompositionLocalProvider(LocalContentBackdrop provides albumBackdrop) {
+                                MiniPlayerHost(
+                                    playerViewModel = playerViewModel,
+                                    useMiuix = useMiuix,
+                                    onOpenNowPlaying = onOpenNowPlaying,
+                                    onBoundsChanged = onMiniPlayerBoundsChanged,
+                                )
                             }
                         }
                     }
                 }
             }
-            entry<PlaylistDetailRoute>(swipeDismiss = swipeBackDirection) { route ->
+            entry<PlaylistDetailRoute>(transition = coverDetailFadeTransition, swipeDismiss = swipeBackDirection) { route ->
                 NavEntryBackHandler(interceptPredictiveBack, ::pop) {
+                    val coverKey = playlistCoverTransitionKey(route.index)
+                    ObserveCoverTransitionBack(coverKey)
                     val detailBackdrop = dev.shephard.player.ui.glass.rememberAppBlurBackdrop(LocalBlurEnabled.current)
                     Box(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxSize().then(if (detailBackdrop != null) Modifier.layerBackdrop(detailBackdrop) else Modifier)) {
@@ -392,6 +416,7 @@ fun NavGraph(
                             playerViewModel = playerViewModel,
                             index = route.index,
                             onBack = ::pop,
+                            coverTransitionKey = coverKey,
                             onTrackClick = onTrackClick,
                             onPlaylistRemixClick = onPlaylistRemixClick,
                         )
@@ -400,6 +425,7 @@ fun NavGraph(
                             playerViewModel = playerViewModel,
                             index = route.index,
                             onBack = ::pop,
+                            coverTransitionKey = coverKey,
                             onTrackClick = onTrackClick,
                             onPlaylistRemixClick = onPlaylistRemixClick,
                         )
@@ -573,9 +599,13 @@ private fun MiuixNavigationDock(
                         Destination.Library -> strings.library
                         Destination.Settings -> strings.settings
                     }
-                    val labelColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer.copy(
-                        alpha = if (isSelected) 1f else NavigationBarDefaults.UnselectedAlpha,
-                    )
+                    val labelColor = if (isSelected) {
+                        MiuixAppTheme.colorScheme.primary
+                    } else {
+                        top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer.copy(
+                            alpha = NavigationBarDefaults.UnselectedAlpha,
+                        )
+                    }
                     val iconColor = if (isSelected) MiuixAppTheme.colorScheme.primary else labelColor
                     Column(
                         modifier = Modifier
@@ -767,7 +797,9 @@ private fun MiniPlayerHost(
                 onClick = onOpenNowPlaying,
                 onPlayPauseClick = { playerViewModel.togglePlayPause() },
                 onNextClick = { playerViewModel.skipToNext() },
-                onPreviousClick = { playerViewModel.skipToPrevious() }
+                onPreviousClick = { playerViewModel.skipToPrevious() },
+                onSeekPreview = playerViewModel::onSeekPreview,
+                onSeekCommit = playerViewModel::onSeekCommit,
             )
         } else {
             M3MiniPlayer(
@@ -776,7 +808,9 @@ private fun MiniPlayerHost(
                 onClick = onOpenNowPlaying,
                 onPlayPauseClick = { playerViewModel.togglePlayPause() },
                 onNextClick = { playerViewModel.skipToNext() },
-                onPreviousClick = { playerViewModel.skipToPrevious() }
+                onPreviousClick = { playerViewModel.skipToPrevious() },
+                onSeekPreview = playerViewModel::onSeekPreview,
+                onSeekCommit = playerViewModel::onSeekCommit,
             )
         }
     }

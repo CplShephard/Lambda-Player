@@ -83,6 +83,8 @@ import dev.shephard.player.ui.components.m3.LineageHorizontalMediaItem
 import dev.shephard.player.ui.components.m3.LineageNoElements
 import dev.shephard.player.ui.components.m3.LineageSectionHeader
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.coverTransitionSource
+import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.screens.encodePlaylists
 import dev.shephard.player.ui.screens.parsePlaylists
 import dev.shephard.player.ui.screens.resolvePlaylistTracks
@@ -194,6 +196,8 @@ fun HomeScreenM3(
                                             ) {
                                                 items(featuredPlaylists, key = { it.name + it.createdAt }) { pl ->
                                                     val plTracks = remember(pl, tracks, likedIds) { resolvePlaylistTracks(pl, tracks, likedIds) }
+                                                    val playlistIndex = dev.shephard.player.ui.screens.ensureLikedSongsPlaylist(rawPlaylists, strings).indexOf(pl)
+                                                    val coverKey = playlistCoverTransitionKey(playlistIndex)
                                                     LineageHorizontalMediaItem(
                                                         headline = pl.name,
                                                         subhead = "${plTracks.size} tracks",
@@ -202,6 +206,18 @@ fun HomeScreenM3(
                                                             PlaylistCoverArt(
                                                                 coverUri = pl.coverUri,
                                                                 tracks = plTracks,
+                                                                modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey) {
+                                                                    PlaylistCoverArt(
+                                                                        coverUri = pl.coverUri,
+                                                                        tracks = plTracks,
+                                                                        modifier = Modifier.fillMaxSize(),
+                                                                        placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                                        placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                                        fallback = {
+                                                                            Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
+                                                                        }
+                                                                    )
+                                                                },
                                                                 placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                                                                 placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                                                 fallback = {
@@ -260,6 +276,8 @@ fun HomeScreenM3(
                                         ) {
                                             items(featuredPlaylists, key = { it.name + it.createdAt }) { pl ->
                                                 val plTracks = remember(pl, tracks, likedIds) { resolvePlaylistTracks(pl, tracks, likedIds) }
+                                                val playlistIndex = dev.shephard.player.ui.screens.ensureLikedSongsPlaylist(rawPlaylists, strings).indexOf(pl)
+                                                val coverKey = playlistCoverTransitionKey(playlistIndex)
                                                 LineageHorizontalMediaItem(
                                                     headline = pl.name,
                                                     subhead = "${plTracks.size} tracks",
@@ -268,6 +286,18 @@ fun HomeScreenM3(
                                                         PlaylistCoverArt(
                                                             coverUri = pl.coverUri,
                                                             tracks = plTracks,
+                                                            modifier = Modifier.fillMaxSize().coverTransitionSource(coverKey) {
+                                                                PlaylistCoverArt(
+                                                                    coverUri = pl.coverUri,
+                                                                    tracks = plTracks,
+                                                                    modifier = Modifier.fillMaxSize(),
+                                                                    placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                                    placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                                    fallback = {
+                                                                        Icon(Icons.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
+                                                                    }
+                                                                )
+                                                            },
                                                             placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                                                             placeholderIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                                             fallback = {

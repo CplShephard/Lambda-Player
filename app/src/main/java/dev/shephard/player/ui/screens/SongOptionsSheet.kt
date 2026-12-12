@@ -151,7 +151,7 @@ internal fun SongOptionsSheet(
                         Box(Modifier.size(40.dp).clip(CircleShape).clickable { showDetails = false }, contentAlignment = Alignment.Center) {
                             LibraryIcon(Icons.AutoMirrored.Filled.ArrowBack, strings.backContentDescription, useMiuix, foreground, Modifier.size(22.dp))
                         }
-                        listOf(track.title, track.artist, track.album, track.genre ?: strings.libraryUnknown,
+                        listOf(track.title, track.artist, track.album, track.genre?.takeIf { it.isNotBlank() } ?: strings.libraryUnknown,
                             track.formattedDuration(), track.folder ?: track.uri.toString()).forEach {
                             LibraryText(it, useMiuix, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(card).padding(12.dp), color = foreground, maxLines = 3)
                         }

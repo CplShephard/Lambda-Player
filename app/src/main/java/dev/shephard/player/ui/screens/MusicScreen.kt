@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -207,7 +208,8 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { GridTrackCard(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track }
+                                            onMenuClick = { selectedTrackForMenu = track },
+                                            onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
                                 }
@@ -233,7 +235,8 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { TrackRow(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track }
+                                            onMenuClick = { selectedTrackForMenu = track },
+                                            onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
                                 }
@@ -260,7 +263,8 @@ if (displayLayout == LayoutMode.GRID) {
                                         Box(Modifier.animateItem()) { TrackRow(
                                             track = track,
                                             onClick = { onTrackClick(tracks, index) },
-                                            onMenuClick = { selectedTrackForMenu = track }
+                                            onMenuClick = { selectedTrackForMenu = track },
+                                            onLongClick = { selectedTrackForMenu = track }
                                         ) }
                                     }
                                 }
@@ -345,13 +349,15 @@ if (displayLayout == LayoutMode.GRID) {
 private fun GridTrackCard(
     track: AudioTrack,
     onClick: () -> Unit,
-    onMenuClick: () -> Unit
+    onMenuClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val liquidGlassOn = LocalBlurEnabled.current
+    val cardShape = RoundedCornerShape(20.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f) { onClick() }
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onLongClick = onLongClick) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .then(
 
@@ -405,7 +411,7 @@ private fun GridTrackCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onMenuClick, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onMenuClick, modifier = Modifier.size(32.dp).background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.72f), CircleShape)) {
                 Icon(Icons.Filled.MoreVert, null, tint = MiuixAppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
             }
         }
@@ -413,12 +419,13 @@ private fun GridTrackCard(
 }
 
 @Composable
-private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onMenuClick: () -> Unit) {
+private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onMenuClick: () -> Unit, onLongClick: () -> Unit) {
     val liquidGlassOn = LocalBlurEnabled.current
+    val rowShape = RoundedCornerShape(20.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f) { onClick() }
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = rowShape, onLongClick = onLongClick) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .then(
 
@@ -480,7 +487,7 @@ private fun TrackRow(track: AudioTrack, onClick: () -> Unit, onMenuClick: () -> 
             color = MiuixAppTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(4.dp))
-        IconButton(onClick = onMenuClick, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onMenuClick, modifier = Modifier.size(36.dp).background(MiuixAppTheme.colorScheme.surface.copy(alpha = 0.72f), CircleShape)) {
             Icon(Icons.Filled.MoreVert, null, tint = MiuixAppTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
@@ -500,6 +507,7 @@ internal fun EditMusicDrawer(
     var titleText by remember { mutableStateOf(existing?.title ?: track.title) }
     var artistText by remember { mutableStateOf(existing?.artist ?: track.artist) }
     var albumText by remember { mutableStateOf(existing?.album ?: track.album) }
+    var genreText by remember { mutableStateOf(existing?.genre ?: track.genre.orEmpty()) }
     var coverUri by remember { mutableStateOf<android.net.Uri?>(existing?.coverUri?.let { android.net.Uri.parse(it) }) }
     var showRemoveCoverConfirm by remember { mutableStateOf(false) }
     val coverScope = rememberCoroutineScope()
@@ -603,13 +611,15 @@ internal fun EditMusicDrawer(
                         title = titleText,
                         artist = artistText,
                         album = albumText,
-                        coverUri = coverUri?.toString()
+                        coverUri = coverUri?.toString(),
+                        genre = genreText.takeUnless { it == (existing?.genre ?: track.genre.orEmpty()) } ?: existing?.genre,
                     )
 
                     val updatedTrack = track.copy(
                         title = titleText.ifBlank { track.title },
                         artist = artistText.ifBlank { track.artist },
                         album = albumText.ifBlank { track.album },
+                        genre = genreText,
                         albumArtUri = coverUri ?: libraryViewModel.getDefaultTrackArtwork(track.id) ?: track.albumArtUri
                     )
                     playerViewModel.notifyTrackUpdated(updatedTrack)
@@ -682,6 +692,13 @@ internal fun EditMusicDrawer(
                 value = albumText,
                 onValueChange = { albumText = it },
                 label = { Text(strings.album) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = genreText,
+                onValueChange = { genreText = it },
+                label = { Text(strings.genre) },
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(24.dp))

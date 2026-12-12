@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
@@ -31,8 +33,12 @@ fun M3PlaybackModeButton(
         if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         tween(220), label = "playbackModeBackground",
     )
+    // Derive the icon tint from the animated button surface itself. Now Playing tints surface
+    // containers from the cover art, so the theme's generic onSurfaceVariant can otherwise turn
+    // light at the same time as a light inactive button and disappear into it.
+    val contrastForeground = if (background.luminance() >= 0.21f) Color(0xFF17131A) else Color.White
     val foreground by animateColorAsState(
-        if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        contrastForeground,
         tween(220), label = "playbackModeForeground",
     )
     IconButton(
