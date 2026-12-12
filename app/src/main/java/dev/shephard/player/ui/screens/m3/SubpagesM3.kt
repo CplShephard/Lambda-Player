@@ -4,6 +4,7 @@ package dev.shephard.player.ui.screens.m3
 
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.twotone.LinearScale
 import androidx.compose.material.icons.twotone.SpeakerGroup
@@ -84,6 +87,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.shephard.player.R
@@ -144,6 +148,8 @@ fun SettingsScreenM3(
             Row(
                 modifier = Modifier.fillMaxSize().padding(
                     top = padding.calculateTopPadding() + 4.dp,
+                    start = 12.dp,
+                    end = 12.dp,
                     bottom = padding.calculateBottomPadding(),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -151,24 +157,25 @@ fun SettingsScreenM3(
             ) {
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = listBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LineageSectionHeader(title = strings.settings)
-                    SettingsNavigationCardM3(strings.themeSettings, strings.themeSettingsSummary, Icons.Filled.ColorLens, onOpenThemeSettings)
-                    SettingsNavigationCardM3(strings.playbackSettings, strings.playbackSettingsSummary, Icons.Filled.Headphones, onOpenPlayerSettings)
+                    SettingsNavigationCardM3(strings.themeSettings, strings.themeSettingsSummary, Icons.Filled.ColorLens, onOpenThemeSettings, horizontalPadding = 0.dp, verticalPadding = 0.dp)
+                    SettingsNavigationCardM3(strings.playbackSettings, strings.playbackSettingsSummary, Icons.Filled.Headphones, onOpenPlayerSettings, horizontalPadding = 0.dp, verticalPadding = 0.dp)
                 }
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = listBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     LineageSectionHeader(title = strings.aboutSectionTitle)
-                    SettingsNavigationCardM3(strings.aboutLambdaPlayerTitle, strings.aboutLambdaPlayerSummary, Icons.Filled.Info, onOpenAbout)
+                    SettingsNavigationCardM3(strings.aboutLambdaPlayerTitle, strings.aboutLambdaPlayerSummary, Icons.Filled.Info, onOpenAbout, horizontalPadding = 0.dp, verticalPadding = 0.dp)
                 }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + listBottomPadding)
+                contentPadding = PaddingValues(top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + listBottomPadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { LineageSectionHeader(title = strings.settings) }
                 item { SettingsNavigationCardM3(strings.themeSettings, strings.themeSettingsSummary, Icons.Filled.ColorLens, onOpenThemeSettings) }
@@ -185,18 +192,38 @@ private fun SettingsNavigationCardM3(
     summary: String,
     icon: ImageVector,
     onClick: () -> Unit,
+    horizontalPadding: Dp = 12.dp,
+    verticalPadding: Dp = 0.dp,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = verticalPadding),
         shape = RoundedCornerShape(20.dp),
         colors = m3ItemCardColors(),
     ) {
-        LineageListItem(
-            headline = title,
-            supporting = summary,
-            leadingContent = { Icon(icon, null, tint = MaterialTheme.colorScheme.primary) },
-            onClick = onClick,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(
+                imageVector = Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                modifier = Modifier.size(32.dp),
+            )
+        }
     }
 }
 
@@ -230,7 +257,6 @@ fun PlayerSettingsScreenM3(
     val crossfade by prefs.crossfadeEnabled.collectAsState(initial = false)
     val gapless by prefs.gaplessEnabled.collectAsState(initial = true)
     val playWith by prefs.playWithOthers.collectAsState(initial = false)
-    val lyricsShakeEffect by prefs.lyricsShakeEffectEnabled.collectAsState(initial = true)
     val lyricsAutoSearch by prefs.lyricsAutoSearchMode.collectAsState(initial = LyricsAutoSearchMode.OFF)
     val volumeNormalization by prefs.volumeNormalization.collectAsState(initial = VolumeNormalization.NONE)
     val carouselStyle by prefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
@@ -309,15 +335,6 @@ fun PlayerSettingsScreenM3(
                             title = strings.playWithOthers,
                             checked = playWith,
                             onCheckedChange = { scope.launch { prefs.setPlayWithOthers(it) } }
-                        )
-                    }
-                    item {
-                        SwitchWidget(
-                            icon = Icons.Filled.Subtitles,
-                            title = strings.lyricsShakeEffect,
-                            description = strings.lyricsShakeEffectDescription,
-                            checked = lyricsShakeEffect,
-                            onCheckedChange = { scope.launch { prefs.setLyricsShakeEffectEnabled(it) } }
                         )
                     }
                 }
@@ -497,7 +514,7 @@ fun AboutSettingsScreenM3(onBack: () -> Unit) {
             // Keep the existing portrait stack and scrolling behavior intact.
             Column(
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(padding).padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(padding).padding(horizontal = 12.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 AboutProjectIdentityM3(
@@ -582,7 +599,7 @@ private fun AboutLinkCardsM3(
     Column(modifier = Modifier.fillMaxWidth()) {
         LineageSectionHeader(title = strings.aboutSectionTitle, modifier = Modifier.fillMaxWidth())
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             shape = RoundedCornerShape(20.dp),
             colors = m3ItemCardColors(),
         ) {
@@ -596,7 +613,7 @@ private fun AboutLinkCardsM3(
             )
         }
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             shape = RoundedCornerShape(20.dp),
             colors = m3ItemCardColors(),
         ) {
@@ -610,7 +627,7 @@ private fun AboutLinkCardsM3(
             )
         }
         Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
             shape = RoundedCornerShape(20.dp),
             colors = m3ItemCardColors(),
         ) {

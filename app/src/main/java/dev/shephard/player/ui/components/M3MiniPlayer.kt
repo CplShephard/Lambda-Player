@@ -194,6 +194,7 @@ private fun M3MiniWavyProgress(
         strokeWidth = 4.dp,
         thumbRadius = 6.dp,
         trackEdgePadding = 6.dp,
+        waveAmplitudeWhenPlaying = 2.dp,
         thumbLineHeightWhenInteracting = 18.dp,
         semanticsLabel = LocalStrings.current.playbackPosition,
     )

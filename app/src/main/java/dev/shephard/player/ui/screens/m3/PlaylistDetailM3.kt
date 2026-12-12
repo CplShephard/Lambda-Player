@@ -95,6 +95,7 @@ import dev.shephard.player.ui.components.m3.m3TopBarColors
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.navigation.coverTransitionTarget
+import dev.shephard.player.ui.navigation.coverTransitionReturnTarget
 import dev.shephard.player.ui.navigation.playlistCoverTransitionKey
 import dev.shephard.player.ui.i18n.Strings
 import dev.shephard.player.ui.screens.LocalPlaylist
@@ -408,7 +409,12 @@ internal fun M3PlaylistDetail(
                                 Modifier.size(thumbSize)
                                     .graphicsLayer { alpha = collapsedCoverFraction }
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                                    .then(
+                                        if (collapsedCoverFraction >= 0.8f) {
+                                            Modifier.coverTransitionReturnTarget(coverTransitionKey, cornerRadius = 8.dp)
+                                        } else Modifier
+                                    ),
                             ) {
                                 PlaylistCoverArt(
                                     coverUri = playlist.coverUri,
@@ -533,7 +539,6 @@ internal fun M3PlaylistDetail(
                             .padding(horizontal = 24.dp)
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(detailCoverCornerRadius))
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
                             .onGloballyPositioned { detailCoverBounds = it.boundsInRoot() }
                             .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
                     ) {
@@ -692,7 +697,7 @@ private fun M3PlaylistLandscapeHeader(
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(0.78f).aspectRatio(1f)
-                .clip(RoundedCornerShape(detailCoverCornerRadius)).background(MaterialTheme.colorScheme.secondaryContainer)
+                .clip(RoundedCornerShape(detailCoverCornerRadius))
                 .onGloballyPositioned { onCoverBoundsChanged(it.boundsInRoot()) }
                 .coverTransitionTarget(coverTransitionKey, cornerRadius = detailCoverCornerRadius),
         ) {

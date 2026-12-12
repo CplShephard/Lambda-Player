@@ -34,9 +34,10 @@ import dev.shephard.player.player.CarouselStyle
  * carousel are clipped to a rounded mask and their content slides at a slower rate.
  *
  * [carouselStyle] picks the page width: [CarouselStyle.NO_PEEK] fills the carousel,
- * [CarouselStyle.ONE_PEEK] leaves the next page peeking at the end, and [CarouselStyle.TWO_PEEK]
- * centres a smaller page between both neighbours. Each page is as tall as it is wide when the
- * caller sizes the carousel height to match. In RTL the pages run right to left and the mask follows.
+ * [CarouselStyle.ONE_PEEK] leaves the next page peeking at the end (or uses [pageWidthOverride]
+ * to preserve the focused cover size), and [CarouselStyle.TWO_PEEK] centres a smaller page between
+ * both neighbours. Each page is as tall as it is wide when the caller sizes the carousel height to
+ * match. In RTL the pages run right to left and the mask follows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,12 +46,13 @@ fun ParallaxAlbumPager(
     carouselStyle: String,
     carouselWidth: Dp,
     modifier: Modifier = Modifier,
+    pageWidthOverride: Dp? = null,
     itemSpacing: Dp = 0.dp,
     itemCornerRadius: Dp = 16.dp,
     itemKey: ((page: Int) -> Any)? = null,
     content: @Composable (page: Int) -> Unit,
 ) {
-    val layout = parallaxPageLayout(carouselStyle, carouselWidth)
+    val layout = parallaxPageLayout(carouselStyle, carouselWidth, pageWidthOverride)
     val layoutDirection = LocalLayoutDirection.current
     val parallaxState = remember(state, layoutDirection) {
         PagerParallaxScrollEffectState(state, isRtl = layoutDirection == LayoutDirection.Rtl)
@@ -84,18 +86,22 @@ fun ParallaxAlbumPager(
 internal data class ParallaxPageLayout(val pageWidth: Dp?, val sidePadding: Dp)
 
 /**
- * [CarouselStyle.NO_PEEK] pages fill the carousel, [CarouselStyle.ONE_PEEK] pages take 80% and
- * leave the next one peeking at the end, and [CarouselStyle.TWO_PEEK] centres a 60% page between
- * both neighbours.
+ * [CarouselStyle.NO_PEEK] pages fill the carousel, [CarouselStyle.ONE_PEEK] pages default to 80%
+ * and leave the next one peeking at the end (or use an explicit full-size page width), and
+ * [CarouselStyle.TWO_PEEK] centres a 60% page between both neighbours.
  */
-internal fun parallaxPageLayout(carouselStyle: String, carouselWidth: Dp): ParallaxPageLayout =
+internal fun parallaxPageLayout(
+    carouselStyle: String,
+    carouselWidth: Dp,
+    pageWidthOverride: Dp? = null,
+): ParallaxPageLayout =
     when (carouselStyle) {
         CarouselStyle.NO_PEEK -> ParallaxPageLayout(pageWidth = null, sidePadding = 0.dp)
         CarouselStyle.TWO_PEEK -> ParallaxPageLayout(
             pageWidth = carouselWidth * 0.6f,
             sidePadding = carouselWidth * 0.2f
         )
-        else -> ParallaxPageLayout(pageWidth = carouselWidth * 0.8f, sidePadding = 0.dp)
+        else -> ParallaxPageLayout(pageWidth = pageWidthOverride ?: carouselWidth * 0.8f, sidePadding = 0.dp)
     }
 
 /**

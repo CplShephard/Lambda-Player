@@ -7,6 +7,7 @@ import dev.shephard.player.ui.components.HomeYourMix
 import dev.shephard.player.ui.components.HomeListeningTime
 import dev.shephard.player.ui.components.bottomOverlayContentPadding
 import dev.shephard.player.ui.components.rememberHomeMix
+import dev.shephard.player.ui.components.miuixWidgetClick
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -440,14 +441,15 @@ private fun RecentlyPlayedCard(
     compact: Boolean = false,
     onClick: () -> Unit
 ) {
+    val cardShape = RoundedCornerShape(16.dp)
     Box(
         modifier = Modifier
             .width(if (compact) 196.dp else 268.dp)
             .aspectRatio(1f)
-            .shadow(8.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onClick = onClick)
+            .shadow(8.dp, cardShape)
+            .clip(cardShape)
             .background(MiuixAppTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
     ) {
         var loaded by remember(track.id) { mutableStateOf(false) }
         AsyncImage(
@@ -557,14 +559,15 @@ private fun FeaturedPlaylistCard(
     transitionKey: String,
     onClick: () -> Unit
 ) {
+    val cardShape = RoundedCornerShape(18.dp)
     Box(
         modifier = Modifier
             .width(if (compact) 140.dp else 172.dp)
             .aspectRatio(1f)
-            .shadow(8.dp, RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onClick = onClick)
+            .shadow(8.dp, cardShape)
+            .clip(cardShape)
             .background(MiuixAppTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
     ) {
         PlaylistCoverArt(
             coverUri = playlist.coverUri,

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.unit.Density
@@ -32,23 +33,43 @@ enum class CollagePattern {
 @Stable
 data class Config(val size: Dp, val width: Dp, val height: Dp, val align: Alignment, val rot: Float, val shape: Shape, val offsetX: Dp, val offsetY: Dp)
 
+private object SimpleTriangleShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Generic(Path().apply {
+            moveTo(size.width / 2f, 0f)
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        })
+}
+
 @Stable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun buildCollageConfigs(
     pattern: CollagePattern,
     min: Dp,
-    boxMaxHeight: Dp
-): List<Config> = when (pattern) {
-    CollagePattern.COSMIC_SWIRL -> cosmicSwirlConfigs(min, boxMaxHeight)
-    CollagePattern.HONEYCOMB_GROOVE -> honeycombGrooveConfigs(min, boxMaxHeight)
-    CollagePattern.VINYL_STACK -> vinylStackConfigs(min, boxMaxHeight)
-    CollagePattern.PIXEL_MOSAIC -> pixelMosaicConfigs(min, boxMaxHeight)
-    CollagePattern.STARDUST_SCATTER -> stardustScatterConfigs(min, boxMaxHeight)
-    CollagePattern.SOFT_ORBIT -> softOrbitConfigs(min, boxMaxHeight)
-    CollagePattern.ARROW_FANFARE -> arrowFanfareConfigs(min, boxMaxHeight)
-    CollagePattern.SUNNY_BLOOM -> sunnyBloomConfigs(min, boxMaxHeight)
-    CollagePattern.PIXEL_COOKIE -> pixelCookieConfigs(min, boxMaxHeight)
-    CollagePattern.HEART_GARDEN -> heartGardenConfigs(min, boxMaxHeight)
+    boxMaxHeight: Dp,
+    useMiuix: Boolean = false,
+): List<Config> {
+    val configs = when (pattern) {
+        CollagePattern.COSMIC_SWIRL -> cosmicSwirlConfigs(min, boxMaxHeight)
+        CollagePattern.HONEYCOMB_GROOVE -> honeycombGrooveConfigs(min, boxMaxHeight)
+        CollagePattern.VINYL_STACK -> vinylStackConfigs(min, boxMaxHeight)
+        CollagePattern.PIXEL_MOSAIC -> pixelMosaicConfigs(min, boxMaxHeight)
+        CollagePattern.STARDUST_SCATTER -> stardustScatterConfigs(min, boxMaxHeight)
+        CollagePattern.SOFT_ORBIT -> softOrbitConfigs(min, boxMaxHeight)
+        CollagePattern.ARROW_FANFARE -> arrowFanfareConfigs(min, boxMaxHeight)
+        CollagePattern.SUNNY_BLOOM -> sunnyBloomConfigs(min, boxMaxHeight)
+        CollagePattern.PIXEL_COOKIE -> pixelCookieConfigs(min, boxMaxHeight)
+        CollagePattern.HEART_GARDEN -> heartGardenConfigs(min, boxMaxHeight)
+    }
+    if (!useMiuix) return configs
+
+    // Keep Miuix's collage geometry neutral: circles, rounded squares and triangles read as
+    // familiar shapes, while expressive Material-specific silhouettes (hearts, ghosts, clovers,
+    // fans and the like) are reserved for the Material 3 presentation.
+    val simpleShapes = listOf(CircleShape, RoundedCornerShape(18.dp), SimpleTriangleShape)
+    return configs.mapIndexed { index, config -> config.copy(shape = simpleShapes[index % simpleShapes.size]) }
 }
 
 /**

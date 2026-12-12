@@ -30,7 +30,6 @@ import dev.shephard.player.ui.components.MiuixPlayPauseButton
 import dev.shephard.player.ui.components.m3.M3WavySlider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -75,10 +74,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
@@ -124,9 +119,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -136,14 +128,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
-import dev.shephard.player.data.AudioTrack
 import dev.shephard.player.player.LyricsSearchResult
-import dev.shephard.player.player.ImagePersistence
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.SyncedLyricLine
-import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.util.rememberDeviceCornerRadius
 import dev.shephard.player.ui.util.TrackOverlayForBack
 import androidx.navigationevent.NavigationEventInfo
@@ -204,7 +192,6 @@ fun FullScreenLyricsExperience(
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
     val savedBlurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
     val autoScroll by preferences.lyricsAutoScrollEnabled.collectAsState(initial = true)
-    val lyricsShakeEnabled by preferences.lyricsShakeEffectEnabled.collectAsState(initial = true)
     val showTranslation by preferences.lyricsTranslationVisible.collectAsState(initial = true)
     val transLang by preferences.lyricsTranslationLanguage.collectAsState(initial = "off")
     val skipLyricsPrompt by preferences.lyricsSkipSearchPrompt.collectAsState(initial = null)
@@ -215,10 +202,6 @@ fun FullScreenLyricsExperience(
     val searchListState = rememberLazyListState()
 
     val track = state.currentTrack
-    // Detect animated cover to freeze animation in lyrics (avoid jank)
-    val isAnimatedCover = remember(track?.albumArtUri) {
-        track?.albumArtUri?.let { uri -> ImagePersistence.isAnimatedCover(context, uri) } ?: false
-    }
     val primary = if (useMiuix) MiuixAppTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
     val textStyle = if (useMiuix) MiuixAppTheme.typography.bodyMedium else MaterialTheme.typography.bodyMedium
     val titleStyle = if (useMiuix) MiuixAppTheme.typography.titleLarge else MaterialTheme.typography.titleLarge
@@ -228,7 +211,7 @@ fun FullScreenLyricsExperience(
         animationSpec = tween(520),
         label = "m3LyricsCoverTint",
     )
-    val lyricsBackground = if (useMiuix) Color(0xFF111318) else m3LyricsBackground
+    val lyricsBackground = if (useMiuix) Color.Transparent else m3LyricsBackground
     val lyricsForeground = if (useMiuix || lyricsBackground.luminance() < 0.52f) Color.White else Color(0xFF17131A)
     var blurStrength by remember { mutableFloatStateOf(36f) }
     LaunchedEffect(savedBlurStrength) { blurStrength = savedBlurStrength.coerceIn(0f, 64f) }
@@ -422,6 +405,12 @@ fun FullScreenLyricsExperience(
             val window = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             window?.apply {
                 setWindowAnimations(0)
+                if (useMiuix) {
+                    // Lyrics are transparent over Now Playing's already-rendered ambient artwork.
+                    setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    setDimAmount(0f)
+                }
                 clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
                 addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
                 @Suppress("DEPRECATION")
@@ -490,40 +479,9 @@ fun FullScreenLyricsExperience(
                         clip = p > 0.001f || entrance < 0.999f
                     }
             ) {
-                if (useMiuix) {
-                    // Freeze animated gif/mp4 covers in lyrics to avoid jank
-                    Crossfade(
-                        targetState = track?.albumArtUri,
-                        animationSpec = tween(durationMillis = 650),
-                        label = "lyricsBackdropCrossfade",
-                        modifier = Modifier.fillMaxSize(),
-                    ) { artUri ->
-                        if (artUri != null && blurEnabled && blurStrength > 0f) {
-                            AsyncImage(
-                                model = if (isAnimatedCover) rememberStaticArtwork(artUri) else artUri,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { scaleX = 1.12f; scaleY = 1.12f }
-                                    .blur(blurStrength.dp),
-                                contentScale = ContentScale.Crop,
-                                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.2f) }),
-                            )
-                        } else if (artUri != null) {
-                            AsyncImage(
-                                model = artUri,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Box(Modifier.fillMaxSize().background(Color(0xFF111318)))
-                        }
-                    }
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.70f)))
-                } else {
-                    Box(Modifier.fillMaxSize().background(lyricsBackground))
-                }
+                // Miuix lyrics reuse the Now Playing window's AmbientGlowBackground below this
+                // transparent dialog. M3 keeps its own theme-tinted solid backdrop.
+                if (!useMiuix) Box(Modifier.fillMaxSize().background(lyricsBackground))
 
         Column(
             modifier = Modifier
@@ -775,23 +733,6 @@ fun FullScreenLyricsExperience(
                                     animationSpec = tween(LyricMoveDurationMs),
                                     label = "lyricLineColor",
                                 )
-                                val shakeProgress by animateFloatAsState(
-                                    targetValue = if (lyricsShakeEnabled && scaleLineActive) 1f else 0f,
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                    label = "shakeProgress",
-                                )
-                                // Per-letter wobble uses the same 700/800 ms timing as the old line shake.
-                                val infinite = rememberInfiniteTransition(label = "lyricJiggle")
-                                val jiggleX by infinite.animateFloat(
-                                    initialValue = -0.3f, targetValue = 0.3f,
-                                    animationSpec = infiniteRepeatable(tween(700, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-                                    label = "jiggleX"
-                                )
-                                val jiggleY by infinite.animateFloat(
-                                    initialValue = -0.3f, targetValue = 0.3f,
-                                    animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-                                    label = "jiggleY"
-                                )
                                 val lineSlideOffset by androidx.compose.animation.core.animateDpAsState(
                                     targetValue = if (isActive) 0.dp else if (distance == 1) 4.dp else 0.dp,
                                     animationSpec = androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing),
@@ -811,17 +752,11 @@ fun FullScreenLyricsExperience(
                                         .blur(animatedBlur)
                                         .padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
                                 ) {
-                                    // Preserve the original line layout while applying wobble to each grapheme.
                                     Box(modifier = Modifier.fillMaxWidth()) {
                                         SyncedLyricText(
                                             text = line.text,
                                             modifier = Modifier.fillMaxWidth(),
                                             style = lyricLineLayoutStyle(textStyle).copy(color = animatedColor),
-                                            wobbleEnabled = lyricsShakeEnabled,
-                                            wobbleProgress = shakeProgress,
-                                            jiggleX = jiggleX,
-                                            jiggleY = jiggleY,
-                                            phaseSeed = index.toFloat() * 0.37f,
                                             karaokeLine = if (karaoke) line else null,
                                             positionMs = lyricPositionMs,
                                             karaokeColor = foreground,
@@ -837,11 +772,6 @@ fun FullScreenLyricsExperience(
                                                 lineHeight = 22.sp,
                                                 textAlign = TextAlign.Left,
                                             ),
-                                            wobbleEnabled = lyricsShakeEnabled,
-                                            wobbleProgress = shakeProgress,
-                                            jiggleX = jiggleX,
-                                            jiggleY = jiggleY,
-                                            phaseSeed = index.toFloat() * 0.37f + 0.61f,
                                             karaokeLine = null,
                                             positionMs = lyricPositionMs,
                                             karaokeColor = foreground,
@@ -874,7 +804,6 @@ fun FullScreenLyricsExperience(
             androidx.compose.animation.AnimatedVisibility(visible = !lyricsOnly,
                 enter = fadeIn(tween(220)), exit = fadeOut(tween(220))) {
                 LyricsPlaybackControls(
-                track = track,
                 isPlaying = state.isPlaying,
                 progressMs = progress.positionMs,
                 durationMs = durationMs,
@@ -1079,8 +1008,8 @@ private fun LyricsSettingsPanel(
 
 /**
  * Miuix rendering of the lyrics options: Miuix switches, slider and buttons instead of the
- * Material pills/slider. The lyrics screen is always dark in Miuix (#111318 + white text), so
- * the "off" colours are set for a dark surface regardless of the app's light/dark mode.
+ * Material pills/slider. Miuix lyrics share the Now Playing ambient backdrop and keep a white
+ * foreground, so the controls use neutral colours that remain legible across the app theme.
  */
 @Composable
 private fun MiuixLyricsSettingsPanel(
@@ -1316,7 +1245,6 @@ private fun LyricsSearchResultCard(
 
 @Composable
 private fun LyricsPlaybackControls(
-    track: AudioTrack?,
     isPlaying: Boolean,
     progressMs: Long,
     durationMs: Long,
@@ -1398,15 +1326,6 @@ private fun LyricsPlaybackControls(
                 onNext = onNext,
                 onRepeat = onRepeat,
                 strings = strings,
-            )
-        }
-        if (track != null) {
-            BasicText(
-                text = "${track.title} · ${track.artist}",
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
-                style = textStyle.copy(color = foreground.copy(alpha = 0.62f), fontSize = 11.sp, textAlign = TextAlign.Center),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -4,13 +4,8 @@ package dev.shephard.player.ui.screens
 
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -306,7 +301,7 @@ onDismiss: () -> Unit
             onShowQueueChange = { showQueue = it },
             onShowPlaylistsChange = { showPlaylists = it },
         )
-        } else {
+        } else if (!showLyrics) {
             Column(
             modifier = Modifier
             .fillMaxSize()
@@ -343,9 +338,8 @@ onDismiss: () -> Unit
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
                         val pageFraction = when (carouselStyle) {
-                            dev.shephard.player.player.CarouselStyle.NO_PEEK -> 1f
                             dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                            else -> .8f
+                            else -> 1f
                         }
                         val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
                         if (state.queue.isNotEmpty()) {
@@ -597,9 +591,8 @@ private fun MiuixLandscapeContent(
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     val pageFraction = when (carouselStyle) {
-                        dev.shephard.player.player.CarouselStyle.NO_PEEK -> 1f
                         dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                        else -> .8f
+                        else -> 1f
                     }
                     val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                     if (state.queue.isNotEmpty()) {
@@ -811,7 +804,7 @@ private fun MiuixEmbeddedLyricsContent(
     val textStyle = baseTextStyle ?: MiuixAppTheme.typography.bodyMedium
     val primary = MiuixAppTheme.colorScheme.primary
     val isPlaying = state.isPlaying
-    // Adaptive foreground: Miuix always white (dark bg), M3 will override via caller param
+    // Miuix keeps the supplied white foreground over its Now Playing ambient artwork.
     val fg = foreground
     val lyricsListState = rememberLazyListState()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -821,7 +814,6 @@ private fun MiuixEmbeddedLyricsContent(
     val preferences = remember(context) { dev.shephard.player.player.PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
     val blurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
-    val lyricsShakeEnabled by preferences.lyricsShakeEffectEnabled.collectAsState(initial = true)
 
     val hasWordSync = remember(synced) { synced.any { it.words.isNotEmpty() } }
     val smoothPositionMs = rememberSmoothLyricsPosition(
@@ -903,11 +895,6 @@ private fun MiuixEmbeddedLyricsContent(
                         val wordTimingStarted = line.words.firstOrNull()?.let { lyricPositionMs >= it.startMs } ?: true
                         val scaleLineActive = isActive && wordTimingStarted
                         val activeAmount by androidx.compose.animation.core.animateFloatAsState(targetValue = if (scaleLineActive) 1f else 0f, animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "lyricLineSizeH")
-                        val shakeProgress by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = if (lyricsShakeEnabled && scaleLineActive) 1f else 0f,
-                            animationSpec = androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            label = "lyricShakeProgressH",
-                        )
                         val animatedBlur by androidx.compose.animation.core.animateDpAsState(targetValue = lineBlur, animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs), label = "lyricLineBlurH")
                         val fg = foreground
                         val karaoke = isActive && line.words.isNotEmpty()
@@ -919,9 +906,6 @@ private fun MiuixEmbeddedLyricsContent(
                             else -> fg.copy(alpha = 0.72f)
                         }
                         val animatedColor by androidx.compose.animation.animateColorAsState(targetValue = targetColor, animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs), label = "lyricLineColorH")
-                        val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "lyricJiggleH")
-                        val jiggleX by infinite.animateFloat(initialValue = -0.3f, targetValue = 0.3f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(700, easing = androidx.compose.animation.core.LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "jiggleXH")
-                        val jiggleY by infinite.animateFloat(initialValue = -0.3f, targetValue = 0.3f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(800, easing = androidx.compose.animation.core.LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "jiggleYH")
                         val lineSlideOffset by androidx.compose.animation.core.animateDpAsState(targetValue = if (isActive) 0.dp else if (distance == 1) 4.dp else 0.dp, animationSpec = androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "lineSlideH")
                         androidx.compose.foundation.layout.Column(
                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { playerViewModel.seekTo((line.timeMs + syncOffsetMs).coerceAtLeast(0)) }.graphicsLayer {
@@ -936,11 +920,6 @@ private fun MiuixEmbeddedLyricsContent(
                                     text = line.text,
                                     modifier = Modifier.fillMaxWidth(),
                                     style = lyricLineLayoutStyle(textStyle).copy(color = animatedColor),
-                                    wobbleEnabled = lyricsShakeEnabled,
-                                    wobbleProgress = shakeProgress,
-                                    jiggleX = jiggleX,
-                                    jiggleY = jiggleY,
-                                    phaseSeed = index.toFloat() * 0.37f,
                                     karaokeLine = if (karaoke) line else null,
                                     positionMs = smoothPositionMs.longValue - syncOffsetMs,
                                     karaokeColor = fg,
@@ -956,11 +935,6 @@ private fun MiuixEmbeddedLyricsContent(
                                         lineHeight = 22.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Left,
                                     ),
-                                    wobbleEnabled = lyricsShakeEnabled,
-                                    wobbleProgress = shakeProgress,
-                                    jiggleX = jiggleX,
-                                    jiggleY = jiggleY,
-                                    phaseSeed = index.toFloat() * 0.37f + 0.61f,
                                     karaokeLine = null,
                                     positionMs = smoothPositionMs.longValue - syncOffsetMs,
                                     karaokeColor = fg,

@@ -178,17 +178,15 @@ fun MainContainer(
                         playerViewModel = playerViewModel,
                         collapsedBounds = miniPlayerBounds,
                         onAlbumClick = { track ->
-                            if ((track.albumId ?: 0L) > 0L || track.album.isNotBlank()) {
+                            val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
+                            if (backStack.lastOrNull() != destination) {
                                 coverTransitionCoordinator.startOpening(
                                     albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
                                 )
-                                val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
-                                if (backStack.lastOrNull() != destination) {
-                                    returnToNowPlayingRoute = backStack.lastOrNull()
-                                    backStack.add(destination)
-                                }
-                                showNowPlaying = false
+                                returnToNowPlayingRoute = backStack.lastOrNull()
+                                backStack.add(destination)
                             }
+                            showNowPlaying = false
                         },
                         onDismiss = { showNowPlaying = false }
                     )
@@ -197,17 +195,15 @@ fun MainContainer(
                         playerViewModel = playerViewModel,
                         collapsedBounds = miniPlayerBounds,
                         onAlbumClick = { track ->
-                            if ((track.albumId ?: 0L) > 0L || track.album.isNotBlank()) {
+                            val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
+                            if (backStack.lastOrNull() != destination) {
                                 coverTransitionCoordinator.startOpening(
                                     albumCoverTransitionKey(track.albumId ?: 0L, track.album, track.artist)
                                 )
-                                val destination = AlbumDetailRoute(track.albumId ?: 0L, track.album, track.artist)
-                                if (backStack.lastOrNull() != destination) {
-                                    returnToNowPlayingRoute = backStack.lastOrNull()
-                                    backStack.add(destination)
-                                }
-                                showNowPlaying = false
+                                returnToNowPlayingRoute = backStack.lastOrNull()
+                                backStack.add(destination)
                             }
+                            showNowPlaying = false
                         },
                         onDismiss = { showNowPlaying = false }
                     )
