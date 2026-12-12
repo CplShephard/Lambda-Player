@@ -53,17 +53,13 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import dev.shephard.player.ui.components.M3BottomSheetWrapper
 import dev.shephard.player.ui.components.NowPlayingPageIndicator
@@ -370,42 +366,6 @@ onDismiss: () -> Unit,
                                 )
                             }
                             Spacer(Modifier.weight(1f))
-                            val trackId = track?.id ?: -1L
-                            val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-                            Card(
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                                    .padding(horizontal = 24.dp).padding(bottom = 16.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    IconButton(onClick = { showQueue = true }, modifier = Modifier.size(48.dp)) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.QueueMusic,
-                                            strings.queue,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
-                                            .combinedClickable(
-                                                onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
-                                                onLongClick = { showAddToPlaylist = true },
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                            strings.likedSongs,
-                                            tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
-                                        )
-                                    }
-                                }
-                            }
                         }
                     } else {
                         dev.shephard.player.ui.screens.FullScreenLyricsExperience(
@@ -416,6 +376,36 @@ onDismiss: () -> Unit,
                     }
                 }
 
+                val trackId = track?.id ?: -1L
+                val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BouncyIconButton(
+                        onClick = { showQueue = true },
+                        modifier = Modifier.size(44.dp),
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = strings.queue,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        iconSize = 22.dp,
+                    )
+                    Box(
+                        modifier = Modifier.size(40.dp).combinedClickable(
+                            onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
+                            onLongClick = { showAddToPlaylist = true },
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = strings.likedSongs,
+                            tint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
                 M3NowPlayingProgressLineage(playerViewModel = playerViewModel, isPlaying = state.isPlaying)
                 dev.shephard.player.ui.components.m3.AnimatedPlaybackControls(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
@@ -614,6 +604,7 @@ private fun M3LandscapeContent(
                 titleStyle = MaterialTheme.typography.titleMedium,
                 baseTextStyle = MaterialTheme.typography.bodyMedium,
                 navigationDirection = navigationDirection,
+                useMiuixLyricsEffect = false,
             )
         }
     }

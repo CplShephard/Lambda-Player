@@ -73,8 +73,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,7 +80,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -138,7 +135,6 @@ fun FullScreenLyricsExperience(
     val context = LocalContext.current
     val preferences = remember(context) { PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
-    val savedBlurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
     val autoScroll by preferences.lyricsAutoScrollEnabled.collectAsState(initial = true)
     val showTranslation by preferences.lyricsTranslationVisible.collectAsState(initial = true)
     val transLang by preferences.lyricsTranslationLanguage.collectAsState(initial = "off")
@@ -156,8 +152,6 @@ fun FullScreenLyricsExperience(
     val titleStyle = if (useMiuix) MiuixAppTheme.typography.titleLarge else MaterialTheme.typography.titleLarge
     val lyricsBackground = if (useMiuix) Color.Transparent else MaterialTheme.colorScheme.surface
     val lyricsForeground = if (useMiuix || lyricsBackground.luminance() < 0.52f) Color.White else Color(0xFF17131A)
-    var blurStrength by remember { mutableFloatStateOf(36f) }
-    LaunchedEffect(savedBlurStrength) { blurStrength = savedBlurStrength.coerceIn(0f, 64f) }
 
     var showSearch by remember { mutableStateOf(false) }
     var showLyricsPrompt by remember { mutableStateOf(false) }
@@ -391,11 +385,9 @@ fun FullScreenLyricsExperience(
                         val closeThen = dev.shephard.player.ui.components.rememberCloseDrawerThen()
                         LyricsSettingsPanel(
                             useMiuix = useMiuix, primary = primary, textStyle = textStyle,
-                            blurEnabled = blurEnabled, blurStrength = blurStrength, autoScroll = autoScroll,
+                            blurEnabled = blurEnabled, autoScroll = autoScroll,
                             syncOffsetMs = syncOffsetMs,
                             onBlurEnabledChange = { enabled -> scope.launch { preferences.setLyricsBackgroundBlurEnabled(enabled) } },
-                            onBlurStrengthChange = { blurStrength = it },
-                            onBlurStrengthChangeFinished = { scope.launch { preferences.setLyricsBackgroundBlurStrength(blurStrength) } },
                             onAutoScrollChange = { enabled -> scope.launch { preferences.setLyricsAutoScrollEnabled(enabled) } },
                             onOffsetChange = playerViewModel::setLyricsSyncOffset,
                             onExport = {
@@ -539,8 +531,8 @@ fun FullScreenLyricsExperience(
                             itemsIndexed(synced, key = { index, line -> "${line.timeMs}_$index" }) { index, line ->
                                 val isActive = index == activeIndex
                                 val distance = if (activeIndex < 0) 0 else abs(index - activeIndex)
-                                val lineBlur = if (blurEnabled && activeIndex >= 0) {
-                                    min(10f, distance * (blurStrength / 24f)).dp
+                                val lineBlur = if (useMiuix && blurEnabled && activeIndex >= 0) {
+                                    min(10f, distance * (MiuixLyricBlurStrength / 24f)).dp
                                 } else 0.dp
                                 // Grow/shrink is a pure scale (layout size is fixed), timed and eased
                                 // exactly like the scroll so the line lands at full size in place.
@@ -563,11 +555,24 @@ fun FullScreenLyricsExperience(
                                     // Word-synced: the unsung part stays dim, sung words are painted over it.
                                     karaoke -> foreground.copy(alpha = 0.45f)
                                     isActive -> foreground
-                                    // Recently completed word-synced lines retain a brighter finish.
-                                    index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> foreground.copy(alpha = 0.90f)
-                                    distance > 3 -> foreground.copy(alpha = 0.40f)
-                                    else -> foreground.copy(alpha = 0.72f)
+                                    // Keep Miuix's existing color treatment; M3 uses a separate opacity fade below.
+                                    useMiuix && index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> foreground.copy(alpha = 0.90f)
+                                    useMiuix && distance > 3 -> foreground.copy(alpha = 0.40f)
+                                    useMiuix -> foreground.copy(alpha = 0.72f)
+                                    else -> foreground
                                 }
+                                val targetFadeAlpha = if (!useMiuix && blurEnabled && activeIndex >= 0 && !isActive) {
+                                    when {
+                                        index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> 0.90f
+                                        distance > 3 -> 0.40f
+                                        else -> 0.72f
+                                    }
+                                } else 1f
+                                val animatedFadeAlpha by animateFloatAsState(
+                                    targetValue = targetFadeAlpha,
+                                    animationSpec = tween(LyricMoveDurationMs),
+                                    label = "lyricLineFade",
+                                )
                                 val animatedColor by animateColorAsState(
                                     targetValue = targetColor,
                                     animationSpec = tween(LyricMoveDurationMs),
@@ -588,8 +593,9 @@ fun FullScreenLyricsExperience(
                                             scaleY = scale
                                             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                                             translationY += lineSlideOffset.toPx() * (if (index < activeIndex) -1f else 1f)
+                                            alpha = animatedFadeAlpha
                                         }
-                                        .blur(animatedBlur)
+                                        .then(if (useMiuix) Modifier.blur(animatedBlur) else Modifier)
                                         .padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
                                 ) {
                                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -608,8 +614,8 @@ fun FullScreenLyricsExperience(
                                             modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                                             style = textStyle.copy(
                                                 color = animatedColor.copy(alpha = animatedColor.alpha * .78f),
-                                                fontSize = 16.sp,
-                                                lineHeight = 22.sp,
+                                                fontSize = 18.sp,
+                                                lineHeight = 25.sp,
                                                 textAlign = TextAlign.Left,
                                             ),
                                             karaokeLine = null,
@@ -626,8 +632,8 @@ fun FullScreenLyricsExperience(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                                     style = textStyle.copy(
                                         color = LocalLyricsForeground.current.copy(alpha = 0.86f),
-                                        fontSize = 19.sp,
-                                        lineHeight = 28.sp,
+                                        fontSize = 22.sp,
+                                        lineHeight = 32.sp,
                                         textAlign = TextAlign.Left,
                                     ),
                                 )
@@ -810,7 +816,7 @@ private fun FullscreenLyricsDialog(
                                 SyncedLyricText(
                                     text = line.text,
                                     modifier = Modifier.fillMaxWidth(),
-                                    style = textStyle.copy(color = lineColor, fontSize = 25.sp, lineHeight = 34.sp),
+                                    style = textStyle.copy(color = lineColor, fontSize = 27.sp, lineHeight = 36.sp),
                                     karaokeLine = if (isActive && line.words.isNotEmpty()) line else null,
                                     positionMs = positionMs,
                                     karaokeColor = foreground,
@@ -821,8 +827,8 @@ private fun FullscreenLyricsDialog(
                                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                         style = textStyle.copy(
                                             color = lineColor.copy(alpha = lineColor.alpha * .78f),
-                                            fontSize = 18.sp,
-                                            lineHeight = 25.sp,
+                                            fontSize = 20.sp,
+                                            lineHeight = 28.sp,
                                         ),
                                         karaokeLine = null,
                                         positionMs = positionMs,
@@ -836,7 +842,7 @@ private fun FullscreenLyricsDialog(
                             BasicText(
                                 text = line,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                style = textStyle.copy(color = foreground, fontSize = 25.sp, lineHeight = 34.sp),
+                                style = textStyle.copy(color = foreground, fontSize = 27.sp, lineHeight = 36.sp),
                             )
                         }
                     } else {
@@ -929,12 +935,9 @@ private fun LyricsSettingsPanel(
     primary: Color,
     textStyle: TextStyle,
     blurEnabled: Boolean,
-    blurStrength: Float,
     autoScroll: Boolean,
     syncOffsetMs: Int,
     onBlurEnabledChange: (Boolean) -> Unit,
-    onBlurStrengthChange: (Float) -> Unit,
-    onBlurStrengthChangeFinished: () -> Unit,
     onAutoScrollChange: (Boolean) -> Unit,
     onOffsetChange: (Int) -> Unit,
     onExport: () -> Unit,
@@ -946,12 +949,9 @@ private fun LyricsSettingsPanel(
             primary = primary,
             textStyle = textStyle,
             blurEnabled = blurEnabled,
-            blurStrength = blurStrength,
             autoScroll = autoScroll,
             syncOffsetMs = syncOffsetMs,
             onBlurEnabledChange = onBlurEnabledChange,
-            onBlurStrengthChange = onBlurStrengthChange,
-            onBlurStrengthChangeFinished = onBlurStrengthChangeFinished,
             onAutoScrollChange = onAutoScrollChange,
             onOffsetChange = onOffsetChange,
             onExport = onExport,
@@ -971,7 +971,7 @@ private fun LyricsSettingsPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LyricsPill(
-                label = "${strings.blurEffect}: ${if (blurEnabled) "On" else "Off"}",
+                label = "${strings.fadeEffect}: ${if (blurEnabled) "On" else "Off"}",
                 primary = primary,
                 selected = blurEnabled,
                 onClick = { onBlurEnabledChange(!blurEnabled) },
@@ -992,21 +992,6 @@ private fun LyricsSettingsPanel(
             modifier = Modifier.fillMaxWidth(),
             leadingIcon = Icons.Filled.FileDownload,
         )
-        BasicText(
-            "${strings.blurEffect} · ${blurStrength.toInt()} dp",
-            style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.75f), fontSize = 12.sp),
-        )
-        Slider(
-            value = blurStrength,
-            onValueChange = onBlurStrengthChange,
-            onValueChangeFinished = onBlurStrengthChangeFinished,
-            valueRange = 0f..64f,
-            colors = SliderDefaults.colors(
-                thumbColor = primary,
-                activeTrackColor = primary,
-                inactiveTrackColor = LocalLyricsForeground.current.copy(alpha = 0.22f),
-            ),
-        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText("${strings.lyricsSyncOffset}: ${if (syncOffsetMs >= 0) "+" else ""}${syncOffsetMs} ms", style = textStyle.copy(color = LocalLyricsForeground.current.copy(alpha = 0.82f), fontSize = 12.sp), modifier = Modifier.weight(1f))
             LyricsPill("−100", primary, onClick = { onOffsetChange(syncOffsetMs - 100) })
@@ -1016,8 +1001,8 @@ private fun LyricsSettingsPanel(
 }
 
 /**
- * Miuix rendering of the lyrics options: Miuix switches, slider and buttons instead of the
- * Material pills/slider. Miuix lyrics share the Now Playing ambient backdrop and keep a white
+ * Miuix rendering of the lyrics options: Miuix switches and buttons instead of Material pills.
+ * Miuix lyrics share the Now Playing ambient backdrop and keep a white
  * foreground, so the controls use neutral colours that remain legible across the app theme.
  */
 @Composable
@@ -1025,12 +1010,9 @@ private fun MiuixLyricsSettingsPanel(
     primary: Color,
     textStyle: TextStyle,
     blurEnabled: Boolean,
-    blurStrength: Float,
     autoScroll: Boolean,
     syncOffsetMs: Int,
     onBlurEnabledChange: (Boolean) -> Unit,
-    onBlurStrengthChange: (Float) -> Unit,
-    onBlurStrengthChangeFinished: () -> Unit,
     onAutoScrollChange: (Boolean) -> Unit,
     onOffsetChange: (Int) -> Unit,
     onExport: () -> Unit,
@@ -1077,26 +1059,6 @@ private fun MiuixLyricsSettingsPanel(
                 colors = switchColors,
             )
         }
-        BasicText(
-            "${strings.blurEffect} · ${blurStrength.toInt()} dp",
-            style = textStyle.copy(color = foreground.copy(alpha = 0.75f), fontSize = 12.sp),
-        )
-        top.yukonga.miuix.kmp.basic.Slider(
-            value = blurStrength,
-            onValueChange = onBlurStrengthChange,
-            onValueChangeFinished = onBlurStrengthChangeFinished,
-            valueRange = 0f..64f,
-            enabled = blurEnabled,
-            modifier = Modifier.fillMaxWidth(),
-            colors = top.yukonga.miuix.kmp.basic.SliderDefaults.sliderColors(
-                foregroundColor = primary,
-                disabledForegroundColor = foreground.copy(alpha = 0.30f),
-                backgroundColor = foreground.copy(alpha = 0.16f),
-                disabledBackgroundColor = foreground.copy(alpha = 0.08f),
-                thumbColor = Color.White,
-                disabledThumbColor = foreground.copy(alpha = 0.55f),
-            ),
-        )
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(
                 "${strings.lyricsSyncOffset}: ${if (syncOffsetMs >= 0) "+" else ""}${syncOffsetMs} ms",
