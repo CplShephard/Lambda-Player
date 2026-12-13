@@ -55,8 +55,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,7 +144,6 @@ fun NavGraph(
     preferences: PreferencesManager,
     mainPagerState: MainPagerState,
     onOpenNowPlaying: () -> Unit = {},
-    onMiniPlayerBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit = {},
     onTrackClick: (List<AudioTrack>, Int, String?) -> Unit = { _, _, _ -> },
     onPlaylistRemixClick: (List<AudioTrack>, String?) -> Unit = { _, _ -> }
 ) {
@@ -311,7 +308,6 @@ fun NavGraph(
                                     playerViewModel = playerViewModel,
                                     useMiuix = useMiuix,
                                     onOpenNowPlaying = onOpenNowPlaying,
-                                    onBoundsChanged = onMiniPlayerBoundsChanged,
                                 )
                                 MainDock(
                                     preferences = preferences,
@@ -388,7 +384,6 @@ fun NavGraph(
                                     playerViewModel = playerViewModel,
                                     useMiuix = useMiuix,
                                     onOpenNowPlaying = onOpenNowPlaying,
-                                    onBoundsChanged = onMiniPlayerBoundsChanged,
                                 )
                             }
                         }
@@ -433,7 +428,6 @@ fun NavGraph(
                                 playerViewModel = playerViewModel,
                                 useMiuix = useMiuix,
                                 onOpenNowPlaying = onOpenNowPlaying,
-                                onBoundsChanged = onMiniPlayerBoundsChanged,
                             )
                         }
                     }
@@ -759,7 +753,6 @@ private fun MiniPlayerHost(
     playerViewModel: PlayerViewModel,
     useMiuix: Boolean,
     onOpenNowPlaying: () -> Unit,
-    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
 ) {
     val visible by remember(playerViewModel) {
         playerViewModel.uiState
@@ -777,7 +770,6 @@ private fun MiniPlayerHost(
                 if (isLandscape) Modifier.widthIn(max = LandscapeMiniPlayerMaxWidth)
                 else Modifier.fillMaxWidth()
             )
-            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
             .swipeDownToStop { playerViewModel.closePlayer() },
         enter = fadeIn(tween(200)) + slideInVertically(
             initialOffsetY = { it / 2 },
@@ -796,6 +788,7 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
+                enableNowPlayingTransition = true,
             )
         } else {
             M3MiniPlayer(
@@ -807,6 +800,7 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
+                enableNowPlayingTransition = true,
             )
         }
     }

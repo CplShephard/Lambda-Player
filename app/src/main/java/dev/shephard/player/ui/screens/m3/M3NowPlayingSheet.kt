@@ -7,7 +7,6 @@ package dev.shephard.player.ui.screens.m3
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -110,6 +109,10 @@ import dev.shephard.player.ui.components.BouncyIconButton
 import dev.shephard.player.ui.components.bounceClick
 import dev.shephard.player.player.RepeatMode
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.LocalNowPlayingTransitionCoordinator
+import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
+import dev.shephard.player.ui.navigation.nowPlayingTransitionFade
+import dev.shephard.player.ui.navigation.nowPlayingTransitionTarget
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
@@ -119,7 +122,6 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun M3NowPlayingSheet(
 playerViewModel: PlayerViewModel = viewModel(),
-collapsedBounds: androidx.compose.ui.geometry.Rect? = null,
 onDismiss: () -> Unit
 ) {
     val state by playerViewModel.uiState.collectAsState()
@@ -157,7 +159,6 @@ onDismiss: () -> Unit
         M3NowPlayingSheetContent(
         playerViewModel = playerViewModel,
         state = state,
-        collapsedBounds = collapsedBounds,
         onDismiss = onDismiss,
     )
     }
@@ -168,7 +169,6 @@ onDismiss: () -> Unit
 private fun M3NowPlayingSheetContent(
 playerViewModel: PlayerViewModel,
 state: PlayerUiState,
-collapsedBounds: androidx.compose.ui.geometry.Rect?,
 onDismiss: () -> Unit,
 ) {
     val track = state.currentTrack
@@ -177,6 +177,7 @@ onDismiss: () -> Unit,
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
     val strings = LocalStrings.current
     val nowPlayingBackground = MaterialTheme.colorScheme.surface
+    val transitionBackgroundActive = LocalNowPlayingTransitionCoordinator.current?.isBackgroundOverlayActive == true
 
     var showQueue by remember { mutableStateOf(false) }
     val lyricsPagerState = rememberPagerState(pageCount = { 2 })
@@ -185,18 +186,11 @@ onDismiss: () -> Unit,
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 140.dp.toPx() }
     val configuration = LocalConfiguration.current
-    val dragOffsetInitialHeight = with(density) { configuration.screenHeightDp.dp.toPx() }
-    val dragOffset = remember { Animatable(dragOffsetInitialHeight) }
+    val dragOffset = remember { Animatable(0f) }
     val dragScope = rememberCoroutineScope()
 
-    var hasEnteredRest by remember { mutableStateOf(false) }
+    var hasEnteredRest by remember { mutableStateOf(true) }
     val enterSpring = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 180f) }
-
-    LaunchedEffect(Unit) {
-        hasEnteredRest = false
-        dragOffset.animateTo(0f, animationSpec = enterSpring)
-        hasEnteredRest = true
-    }
 
     var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
     val screenHeightPx = measuredHeightPx
@@ -209,14 +203,7 @@ onDismiss: () -> Unit,
     label = "sheetCornerRadiusM3"
 )
 
-    val dismissWithAnimation: () -> Unit = {
-        dragScope.launch {
-            val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-            val duration = (remaining / screenHeightPx * 220).toLong().coerceIn(120L, 220L)
-            dragOffset.animateTo(targetValue = screenHeightPx, animationSpec = tween(durationMillis = duration.toInt(), easing = FastOutLinearInEasing))
-            onDismiss()
-        }
-    }
+    val dismissWithAnimation: () -> Unit = onDismiss
 
     // Same predictive back as the M3 drawers (ModalBottomSheet): the sheet shrinks towards the
     // bottom edge while the gesture runs; releasing slides it down (keeping that scale, exactly
@@ -250,7 +237,7 @@ onDismiss: () -> Unit,
         shape = RoundedCornerShape(sheetCornerRadius)
         clip = true
     }
-    .background(nowPlayingBackground)
+    .then(if (transitionBackgroundActive) Modifier else Modifier.background(nowPlayingBackground))
     .draggable(
     orientation = Orientation.Vertical,
     enabled = lyricsPagerState.currentPage == 0,
@@ -266,6 +253,7 @@ onDismiss: () -> Unit,
     }
 )
     ) {
+        Box(Modifier.fillMaxSize()) {
         val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
         if (isLandscape) {
             M3LandscapeContent(
@@ -320,12 +308,17 @@ onDismiss: () -> Unit,
                                         modifier = Modifier.fillMaxWidth().height(artHeight),
                                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                                         placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        currentCoverModifier = Modifier.nowPlayingTransitionTarget(
+                                            NowPlayingTransitionElement.Cover,
+                                            cornerRadius = 24.dp,
+                                        ),
                                     )
                                 } else {
                                     Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                                         Box(
                                             Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
-                                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
@@ -349,6 +342,7 @@ onDismiss: () -> Unit,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Title),
                                 )
                                 Text(
                                     text = track?.artist ?: "",
@@ -356,6 +350,7 @@ onDismiss: () -> Unit,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist),
                                 )
                                 Text(
                                     text = track?.album ?: "",
@@ -385,14 +380,14 @@ onDismiss: () -> Unit,
                 ) {
                     BouncyIconButton(
                         onClick = { showQueue = true },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.nowPlayingTransitionFade().size(44.dp),
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = strings.queue,
                         tint = MaterialTheme.colorScheme.onSurface,
                         iconSize = 22.dp,
                     )
                     Box(
-                        modifier = Modifier.size(40.dp).combinedClickable(
+                        modifier = Modifier.nowPlayingTransitionFade().size(40.dp).combinedClickable(
                             onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
                             onLongClick = { showAddToPlaylist = true },
                         ),
@@ -406,13 +401,29 @@ onDismiss: () -> Unit,
                         )
                     }
                 }
-                M3NowPlayingProgressLineage(playerViewModel = playerViewModel, isPlaying = state.isPlaying)
+                M3NowPlayingProgressLineage(
+                    playerViewModel = playerViewModel,
+                    isPlaying = state.isPlaying,
+                    transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
+                )
                 dev.shephard.player.ui.components.m3.AnimatedPlaybackControls(
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
                     isPlayingProvider = { state.isPlaying },
                     onPrevious = playerViewModel::skipToPrevious,
                     onPlayPause = playerViewModel::togglePlayPause,
                     onNext = playerViewModel::skipToNext,
+                    previousModifier = Modifier.nowPlayingTransitionTarget(
+                        NowPlayingTransitionElement.Previous,
+                        cornerRadius = 40.dp,
+                    ),
+                    playPauseModifier = Modifier.nowPlayingTransitionTarget(
+                        NowPlayingTransitionElement.PlayPause,
+                        cornerRadius = if (state.isPlaying) 26.dp else 60.dp,
+                    ),
+                    nextModifier = Modifier.nowPlayingTransitionTarget(
+                        NowPlayingTransitionElement.Next,
+                        cornerRadius = 40.dp,
+                    ),
                     height = 80.dp,
                     pressAnimationSpec = tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                     releaseDelay = 0L,
@@ -426,15 +437,18 @@ onDismiss: () -> Unit,
                         description = strings.remix,
                         active = isRemixed,
                         onClick = playerViewModel::remixQueue,
+                        modifier = Modifier.nowPlayingTransitionFade(),
                     )
                     dev.shephard.player.ui.components.m3.M3PlaybackModeButton(
                         icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         description = strings.repeat,
                         active = state.repeatMode != RepeatMode.OFF,
                         onClick = playerViewModel::cycleRepeatMode,
+                        modifier = Modifier.nowPlayingTransitionFade(),
                     )
                 }
             }
+        }
         }
     }
 
@@ -502,10 +516,19 @@ private fun M3LandscapeContent(
                         modifier = Modifier.fillMaxWidth().height(artHeight),
                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                         placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        currentCoverModifier = Modifier.nowPlayingTransitionTarget(
+                            NowPlayingTransitionElement.Cover,
+                            cornerRadius = 24.dp,
+                        ),
                     )
                 } else {
                     Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(artHeight).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
                         }
                     }
@@ -515,8 +538,16 @@ private fun M3LandscapeContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(track?.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track?.artist ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    track?.title ?: "", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Title),
+                )
+                Text(
+                    track?.artist ?: "", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist),
+                )
             }
             Column(modifier = Modifier.fillMaxWidth()) {
                 val trackId = track?.id ?: -1L
@@ -528,14 +559,14 @@ private fun M3LandscapeContent(
                 ) {
                     BouncyIconButton(
                         onClick = { onShowQueueChange(true) },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.nowPlayingTransitionFade().size(44.dp),
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = strings.queue,
                         tint = MaterialTheme.colorScheme.onSurface,
                         iconSize = 22.dp,
                     )
                     Box(
-                        modifier = Modifier.size(40.dp).combinedClickable(
+                        modifier = Modifier.nowPlayingTransitionFade().size(40.dp).combinedClickable(
                             onClick = { if (trackId > 0) playerViewModel.toggleLike(trackId) },
                             onLongClick = { onShowAddToPlaylistChange(true) },
                         ),
@@ -549,7 +580,12 @@ private fun M3LandscapeContent(
                         )
                     }
                 }
-                M3NowPlayingProgressLineage(playerViewModel = playerViewModel, isPlaying = state.isPlaying, compact = true)
+                M3NowPlayingProgressLineage(
+                    playerViewModel = playerViewModel,
+                    isPlaying = state.isPlaying,
+                    compact = true,
+                    transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
+                )
                 // Keep the landscape transport buttons on the same expressive M3 style as portrait.
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -562,7 +598,7 @@ private fun M3LandscapeContent(
                         description = strings.remix,
                         active = isRemixed,
                         onClick = playerViewModel::remixQueue,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(44.dp).nowPlayingTransitionFade(),
                     )
                     dev.shephard.player.ui.components.m3.AnimatedPlaybackControls(
                         modifier = Modifier.weight(1f),
@@ -570,6 +606,18 @@ private fun M3LandscapeContent(
                         onPrevious = playerViewModel::skipToPrevious,
                         onPlayPause = playerViewModel::togglePlayPause,
                         onNext = playerViewModel::skipToNext,
+                        previousModifier = Modifier.nowPlayingTransitionTarget(
+                            NowPlayingTransitionElement.Previous,
+                            cornerRadius = 22.dp,
+                        ),
+                        playPauseModifier = Modifier.nowPlayingTransitionTarget(
+                            NowPlayingTransitionElement.PlayPause,
+                            cornerRadius = if (state.isPlaying) 26.dp else 60.dp,
+                        ),
+                        nextModifier = Modifier.nowPlayingTransitionTarget(
+                            NowPlayingTransitionElement.Next,
+                            cornerRadius = 22.dp,
+                        ),
                         height = 44.dp,
                         pressAnimationSpec = androidx.compose.animation.core.tween(
                             240,
@@ -584,7 +632,7 @@ private fun M3LandscapeContent(
                         description = strings.repeat,
                         active = state.repeatMode != RepeatMode.OFF,
                         onClick = playerViewModel::cycleRepeatMode,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(44.dp).nowPlayingTransitionFade(),
                     )
                 }
             }
@@ -612,7 +660,12 @@ private fun M3LandscapeContent(
 
 
 @Composable
-internal fun M3NowPlayingProgressLineage(playerViewModel: PlayerViewModel, isPlaying: Boolean, compact: Boolean = false) {
+internal fun M3NowPlayingProgressLineage(
+    playerViewModel: PlayerViewModel,
+    isPlaying: Boolean,
+    compact: Boolean = false,
+    transitionModifier: Modifier = Modifier,
+) {
     val progress by playerViewModel.progress.collectAsState()
     val smoothFraction = dev.shephard.player.ui.components.rememberSmoothProgressFraction(
         positionMs = progress.positionMs,
@@ -646,7 +699,8 @@ internal fun M3NowPlayingProgressLineage(playerViewModel: PlayerViewModel, isPla
             },
             modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = horizontalInset)
-                .then(if (compact) Modifier.height(24.dp) else Modifier),
+                .then(if (compact) Modifier.height(24.dp) else Modifier)
+                .then(transitionModifier),
             enabled = progress.durationMs > 0L,
             isPlaying = isPlaying,
             activeTrackColor = MaterialTheme.colorScheme.primary,

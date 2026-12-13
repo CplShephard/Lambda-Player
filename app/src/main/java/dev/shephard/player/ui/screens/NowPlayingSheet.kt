@@ -4,14 +4,9 @@ package dev.shephard.player.ui.screens
 
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 
@@ -87,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
@@ -116,7 +112,13 @@ import dev.shephard.player.ui.components.MinimalSeekBar
 import dev.shephard.player.ui.components.MiuixPlayPauseButton
 import dev.shephard.player.ui.components.bounceClick
 import dev.shephard.player.ui.components.overScrollVertical
+import dev.shephard.player.ui.glass.bgeffect.BgEffectBackground
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.LocalNowPlayingTransitionCoordinator
+import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
+import dev.shephard.player.ui.navigation.nowPlayingTransitionBackgroundVisibility
+import dev.shephard.player.ui.navigation.nowPlayingTransitionFade
+import dev.shephard.player.ui.navigation.nowPlayingTransitionTarget
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -124,7 +126,6 @@ import org.json.JSONArray
 @Composable
 fun NowPlayingSheet(
 playerViewModel: PlayerViewModel = viewModel(),
-collapsedBounds: androidx.compose.ui.geometry.Rect? = null,
 onDismiss: () -> Unit
 ) {
     val state by playerViewModel.uiState.collectAsState()
@@ -132,6 +133,13 @@ onDismiss: () -> Unit
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
     val track = state.currentTrack
     val strings = LocalStrings.current
+    val isDarkTheme = MiuixAppTheme.colorScheme.background.luminance() < 0.5f
+    val gradientBase = if (isDarkTheme) {
+        listOf(Color(0xFF092C27), Color(0xFF102C37), Color(0xFF10151B))
+    } else {
+        listOf(Color(0xFFC8F2D8), Color(0xFFCEEAF4), Color(0xFFE6F6DF))
+    }
+    val transitionBackgroundActive = LocalNowPlayingTransitionCoordinator.current?.isBackgroundOverlayActive == true
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
@@ -140,21 +148,9 @@ onDismiss: () -> Unit
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 140.dp.toPx() }
 
-    val dragOffsetScreenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val dragOffsetInitialHeight = with(density) { dragOffsetScreenHeight.dp.toPx() }
-    val dragOffset = remember { androidx.compose.animation.core.Animatable(dragOffsetInitialHeight) }
+    val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
     val dragScope = rememberCoroutineScope()
-
-    var hasEnteredRest by remember { mutableStateOf(false) }
-    val nowPlayingEnterSpring = androidx.compose.animation.core.spring<Float>(
-    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-    stiffness = 180f
-)
-    LaunchedEffect(Unit) {
-        hasEnteredRest = false
-        dragOffset.animateTo(0f, animationSpec = nowPlayingEnterSpring)
-        hasEnteredRest = true
-    }
+    var hasEnteredRest by remember { mutableStateOf(true) }
 
     val artSlideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
     durationMillis = 260,
@@ -171,20 +167,7 @@ onDismiss: () -> Unit
     // True while a predictive back gesture drags the sheet (rounds the corners like a drag).
     var isBackGestureActive by remember { mutableStateOf(false) }
 
-    val dismissWithAnimation: () -> Unit = {
-        dragScope.launch {
-            val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-            val duration = (remaining / screenHeightPx * 220).toLong().coerceIn(120L, 220L)
-            dragOffset.animateTo(
-            targetValue = screenHeightPx,
-            animationSpec = androidx.compose.animation.core.tween(
-            durationMillis = duration.toInt(),
-            easing = androidx.compose.animation.core.FastOutLinearInEasing
-        )
-        )
-            onDismiss()
-        }
-    }
+    val dismissWithAnimation: () -> Unit = onDismiss
 
     // Same predictive back as the Miuix drawers (WindowBottomSheet): while the back gesture runs
     // the sheet follows it downwards, releasing slides it off screen, cancelling snaps it back.
@@ -235,7 +218,7 @@ onDismiss: () -> Unit
         shape = sheetShape
         clip = true
     }
-    .background(MiuixAppTheme.colorScheme.background)
+    .then(if (transitionBackgroundActive) Modifier else Modifier.background(Brush.verticalGradient(gradientBase)))
     .draggable(
     orientation = Orientation.Vertical,
     enabled = lyricsPagerState.currentPage == 0,
@@ -248,19 +231,7 @@ onDismiss: () -> Unit
     },
     onDragStopped = { velocity ->
         if (dragOffset.value > dismissThresholdPx || velocity > 2500f) {
-            dragScope.launch {
-                val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
-                val duration = (remaining / screenHeightPx * 180).toLong().coerceIn(60L, 180L)
-                dragOffset.animateTo(
-                targetValue = screenHeightPx,
-                animationSpec = androidx.compose.animation.core.tween(
-                durationMillis = duration.toInt(),
-                easing = androidx.compose.animation.core.FastOutLinearInEasing
-            )
-            )
-
-                onDismiss()
-            }
+            onDismiss()
         } else {
             dragScope.launch {
                 dragOffset.animateTo(
@@ -277,8 +248,18 @@ onDismiss: () -> Unit
 )
     ) {
 
-        AmbientGlowBackground(trackColorArgb = state.glowColorArgb, isPlaying = state.isPlaying)
+        // Reuse the About gradient: shader-backed on newer Android and Cloudy-blurred on older versions.
+        Box(Modifier.fillMaxSize().nowPlayingTransitionBackgroundVisibility()) {
+            BgEffectBackground(
+                isDarkTheme = isDarkTheme,
+                modifier = Modifier.fillMaxSize(),
+                dynamicBackground = false,
+                isFullSize = true,
+                surface = Color.Transparent,
+            ) {}
+        }
 
+        Box(Modifier.fillMaxSize()) {
         val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
         if (isLandscape) {
             MiuixLandscapeContent(
@@ -346,12 +327,17 @@ onDismiss: () -> Unit
                                             modifier = Modifier.fillMaxWidth().height(artHeight),
                                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                                            currentCoverModifier = Modifier.nowPlayingTransitionTarget(
+                                                NowPlayingTransitionElement.Cover,
+                                                cornerRadius = 24.dp,
+                                            ),
                                         )
                                     } else {
                                         Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                                             Box(
                                                 Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
-                                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                                                    .background(MiuixAppTheme.colorScheme.surfaceVariant)
+                                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
@@ -385,7 +371,8 @@ onDismiss: () -> Unit
                                                 color = Color.White,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 24.dp),
+                                                modifier = Modifier.padding(horizontal = 24.dp)
+                                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Title),
                                             )
                                             Text(
                                                 current.artist,
@@ -393,7 +380,8 @@ onDismiss: () -> Unit
                                                 color = Color.White.copy(alpha = .7f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(horizontal = 24.dp),
+                                                modifier = Modifier.padding(horizontal = 24.dp)
+                                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist),
                                             )
                                             if (current.album.isNotBlank()) {
                                                 Text(
@@ -430,13 +418,14 @@ onDismiss: () -> Unit
                 ) {
                     BouncyIconButton(
                         onClick = { showQueue = true },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = strings.queue,
                         tint = Color.White,
                         iconSize = 22.dp,
                     )
                     Box(
-                        modifier = Modifier.size(48.dp).bounceClick {
+                        modifier = Modifier.nowPlayingTransitionFade().size(48.dp).bounceClick {
                             if (trackId > 0) {
                                 if (isLiked) showPlaylists = true else playerViewModel.addToLiked(trackId)
                             }
@@ -469,7 +458,10 @@ onDismiss: () -> Unit
                         }
                     }
                 }
-                SeekBarRow(playerViewModel = playerViewModel)
+                SeekBarRow(
+                    playerViewModel = playerViewModel,
+                    transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 20.dp, end = 20.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -478,6 +470,7 @@ onDismiss: () -> Unit
                     val isRemixed by playerViewModel.isRemixed.collectAsState()
                     BouncyIconButton(
                         onClick = { playerViewModel.remixQueue() },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = Icons.Filled.Shuffle,
                         contentDescription = strings.remix,
                         tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
@@ -485,6 +478,7 @@ onDismiss: () -> Unit
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.skipToPrevious() },
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Previous),
                         painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
                         contentDescription = strings.previous,
                         tint = Color.White,
@@ -496,9 +490,11 @@ onDismiss: () -> Unit
                         playDescription = strings.play,
                         pauseDescription = strings.pause,
                         tint = Color.White,
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.PlayPause),
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.skipToNext() },
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Next),
                         painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
                         contentDescription = strings.next,
                         tint = Color.White,
@@ -506,6 +502,7 @@ onDismiss: () -> Unit
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.cycleRepeatMode() },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = strings.repeat,
                         tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
@@ -513,6 +510,7 @@ onDismiss: () -> Unit
                     )
                 }
             }
+        }
         }
 
         if (showQueue) {
@@ -595,12 +593,17 @@ private fun MiuixLandscapeContent(
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                            currentCoverModifier = Modifier.nowPlayingTransitionTarget(
+                                NowPlayingTransitionElement.Cover,
+                                cornerRadius = 24.dp,
+                            ),
                         )
                     } else {
                         Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                             Box(
                                 Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
-                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                                    .background(MiuixAppTheme.colorScheme.surfaceVariant)
+                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.MusicNote, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
@@ -617,11 +620,13 @@ private fun MiuixLandscapeContent(
                         if (current != null) {
                             Text(
                                 current.title, style = MiuixAppTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp)
+                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp).nowPlayingTransitionTarget(NowPlayingTransitionElement.Title)
                             )
                             Text(
                                 current.artist, style = MiuixAppTheme.typography.bodySmall, color = Color.White.copy(alpha = .7f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp).nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist)
                             )
                         }
                     }
@@ -635,6 +640,7 @@ private fun MiuixLandscapeContent(
                 ) {
                     BouncyIconButton(
                         onClick = { onShowQueueChange(true) },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = Icons.AutoMirrored.Filled.QueueMusic,
                         contentDescription = strings.queue,
                         tint = Color.White,
@@ -643,7 +649,7 @@ private fun MiuixLandscapeContent(
                     val trackId = track?.id ?: -1L
                     val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
                     Box(
-                        modifier = Modifier.size(48.dp).bounceClick {
+                        modifier = Modifier.nowPlayingTransitionFade().size(48.dp).bounceClick {
                             if (trackId > 0) {
                                 if (isLiked) onShowPlaylistsChange(true) else playerViewModel.addToLiked(trackId)
                             }
@@ -676,7 +682,11 @@ private fun MiuixLandscapeContent(
                         }
                     }
                 }
-                SeekBarRow(playerViewModel = playerViewModel, compact = true)
+                SeekBarRow(
+                    playerViewModel = playerViewModel,
+                    compact = true,
+                    transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
+                )
                 // Compact landscape transport controls stay proportional to the cover.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -686,6 +696,7 @@ private fun MiuixLandscapeContent(
                     val isRemixed by playerViewModel.isRemixed.collectAsState()
                     BouncyIconButton(
                         onClick = { playerViewModel.remixQueue() },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = Icons.Filled.Shuffle,
                         contentDescription = strings.remix,
                         tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
@@ -693,6 +704,7 @@ private fun MiuixLandscapeContent(
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.skipToPrevious() },
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Previous),
                         painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
                         contentDescription = strings.previous,
                         tint = Color.White,
@@ -704,11 +716,13 @@ private fun MiuixLandscapeContent(
                         playDescription = strings.play,
                         pauseDescription = strings.pause,
                         tint = Color.White,
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.PlayPause),
                         buttonSize = 48.dp,
                         iconSize = 28.dp,
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.skipToNext() },
+                        modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Next),
                         painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
                         contentDescription = strings.next,
                         tint = Color.White,
@@ -716,6 +730,7 @@ private fun MiuixLandscapeContent(
                     )
                     BouncyIconButton(
                         onClick = { playerViewModel.cycleRepeatMode() },
+                        modifier = Modifier.nowPlayingTransitionFade(),
                         icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
                         contentDescription = strings.repeat,
                         tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
@@ -844,7 +859,7 @@ private fun MiuixEmbeddedLyricsContent(
                     val textWidthPx = (layoutInfo.viewportSize.width - with(density) { (LyricLineHorizontalPadding * 2).toPx() }).toInt().coerceAtLeast(1)
                     textMeasurer.measure(
                         text = synced[targetIndex].text,
-                        style = lyricLineLayoutStyle(textStyle),
+                        style = lyricLineLayoutStyle(textStyle, enlarge = true),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = textWidthPx),
                     ).size.height + with(density) { (LyricLineVerticalPadding * 2).toPx() }.toInt()
                 }
@@ -924,7 +939,7 @@ private fun MiuixEmbeddedLyricsContent(
                                 SyncedLyricText(
                                     text = line.text,
                                     modifier = Modifier.fillMaxWidth(),
-                                    style = lyricLineLayoutStyle(textStyle).copy(color = animatedColor),
+                                    style = lyricLineLayoutStyle(textStyle, enlarge = true).copy(color = animatedColor),
                                     karaokeLine = if (karaoke) line else null,
                                     positionMs = smoothPositionMs.longValue - syncOffsetMs,
                                     karaokeColor = fg,
@@ -936,8 +951,8 @@ private fun MiuixEmbeddedLyricsContent(
                                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                                     style = textStyle.copy(
                                         color = animatedColor.copy(alpha = animatedColor.alpha * .78f),
-                                        fontSize = 18.sp,
-                                        lineHeight = 25.sp,
+                                        fontSize = 20.sp,
+                                        lineHeight = 28.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Left,
                                     ),
                                     karaokeLine = null,
@@ -950,7 +965,7 @@ private fun MiuixEmbeddedLyricsContent(
                 }
             } else if (plain.isNotEmpty()) {
                 LazyColumn(state = lyricsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 16.sp, lineHeight = 23.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 18.sp, lineHeight = 26.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                 }
             } else if (state.lyricsLoading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -993,103 +1008,12 @@ private fun MiuixEmbeddedLyricsContent(
     }
 }
 
-
 @Composable
-private fun AmbientGlowBackground(
-    trackColorArgb: Int,
-    isPlaying: Boolean,
+private fun SeekBarRow(
+    playerViewModel: PlayerViewModel,
+    compact: Boolean = false,
+    transitionModifier: Modifier = Modifier,
 ) {
-    val accent by animateColorAsState(
-        targetValue = Color(trackColorArgb),
-        animationSpec = tween(900, easing = FastOutSlowInEasing),
-        label = "ambientTrackAccent",
-    )
-    val violetAccent = androidx.compose.ui.graphics.lerp(accent, Color(0xFF7657D5), 0.36f)
-    val deepAccent = androidx.compose.ui.graphics.lerp(accent, Color(0xFF080A16), 0.72f)
-    val lowerAccent = androidx.compose.ui.graphics.lerp(violetAccent, Color(0xFF080A17), 0.66f)
-    val waveTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "ambientGradientWave")
-    val wavePhase by waveTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 2f * kotlin.math.PI.toFloat(),
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = tween(durationMillis = 16_000, easing = androidx.compose.animation.core.LinearEasing),
-        ),
-        label = "ambientWavePhase",
-    )
-    val darkOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (isPlaying) 0.35f else 0.68f,
-        animationSpec = androidx.compose.animation.core.tween(400),
-        label = "darkOverlayAlpha",
-    )
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val width = size.width
-            val height = size.height
-            if (width <= 0f || height <= 0f) return@Canvas
-
-            val horizontalDrift = kotlin.math.sin(wavePhase.toDouble()).toFloat() * width * 0.15f
-            val verticalDrift = kotlin.math.sin((wavePhase * 0.5f).toDouble()).toFloat() * height * 0.035f
-            drawRect(
-                brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                    colors = listOf(
-                        androidx.compose.ui.graphics.lerp(Color(0xFF070912), accent, 0.18f),
-                        deepAccent,
-                        lowerAccent,
-                        androidx.compose.ui.graphics.lerp(Color(0xFF070912), violetAccent, 0.22f),
-                    ),
-                    start = androidx.compose.ui.geometry.Offset(width * 0.12f + horizontalDrift, 0f),
-                    end = androidx.compose.ui.geometry.Offset(width * 0.88f - horizontalDrift, height + verticalDrift),
-                ),
-            )
-
-            fun wavePath(baseFraction: Float, amplitudeFraction: Float, phaseOffset: Float): androidx.compose.ui.graphics.Path {
-                val path = androidx.compose.ui.graphics.Path()
-                fun yAt(x: Float): Float {
-                    val normalizedX = x / width
-                    val angle = normalizedX * 2f * kotlin.math.PI.toFloat() + wavePhase + phaseOffset
-                    val curve = kotlin.math.sin(angle.toDouble()).toFloat() * 0.72f +
-                        kotlin.math.sin((normalizedX * 4f * kotlin.math.PI.toFloat() - wavePhase * 2f + phaseOffset).toDouble()).toFloat() * 0.28f
-                    return height * (baseFraction + curve * amplitudeFraction)
-                }
-                path.moveTo(0f, yAt(0f))
-                for (step in 1..56) {
-                    val x = width * step / 56f
-                    path.lineTo(x, yAt(x))
-                }
-                path.lineTo(width, height)
-                path.lineTo(0f, height)
-                path.close()
-                return path
-            }
-
-            drawPath(
-                path = wavePath(baseFraction = 0.56f, amplitudeFraction = 0.055f, phaseOffset = 0f),
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, accent.copy(alpha = 0.19f), accent.copy(alpha = 0.05f)),
-                    startY = height * 0.43f,
-                    endY = height,
-                ),
-            )
-            drawPath(
-                path = wavePath(baseFraction = 0.68f, amplitudeFraction = 0.04f, phaseOffset = 2.1f),
-                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, violetAccent.copy(alpha = 0.15f), violetAccent.copy(alpha = 0.04f)),
-                    startY = height * 0.56f,
-                    endY = height,
-                ),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = darkOverlayAlpha)),
-        )
-    }
-}
-
-@Composable
-private fun SeekBarRow(playerViewModel: PlayerViewModel, compact: Boolean = false) {
     val progress by playerViewModel.progress.collectAsState()
     val state by playerViewModel.uiState.collectAsState()
     val smoothFraction = dev.shephard.player.ui.components.rememberSmoothProgressFraction(
@@ -1116,7 +1040,7 @@ private fun SeekBarRow(playerViewModel: PlayerViewModel, compact: Boolean = fals
             seekFraction = fraction
             if (progress.durationMs > 0) playerViewModel.onSeekCommit((fraction * progress.durationMs).toLong())
         },
-        modifier = Modifier.padding(horizontal = horizontalInset),
+        modifier = Modifier.padding(horizontal = horizontalInset).then(transitionModifier),
         trackHeight = if (compact) 4.dp else 6.dp,
         expandOnPress = true,
         activeColor = Color.White,

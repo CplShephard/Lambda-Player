@@ -4,7 +4,6 @@
 package dev.shephard.player.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -56,17 +54,6 @@ internal fun LibraryText(text: String, miuix: Boolean, modifier: Modifier = Modi
 internal fun LibraryIcon(icon: ImageVector, description: String?, miuix: Boolean, color: Color, modifier: Modifier = Modifier) {
     if (miuix) dev.shephard.player.ui.miuix.Icon(icon, description, modifier, tint = color)
     else androidx.compose.material3.Icon(icon, description, modifier, tint = color)
-}
-
-/** Thin item boundary shared by Music, Albums and Playlists in both UI engines. */
-@Composable
-internal fun Modifier.libraryItemOutline(miuix: Boolean, shape: Shape): Modifier {
-    val outlineColor = if (miuix) {
-        MiuixAppTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f)
-    }
-    return if (miuix) border(1.dp, outlineColor, shape) else this
 }
 
 @Composable
@@ -142,7 +129,7 @@ internal fun LibraryAlbumRow(name: String, tracks: List<AudioTrack>, miuix: Bool
     val coverKey = coverTrack?.let { albumCoverTransitionKey(it.albumId ?: 0L, name, it.artist) }
     Row(Modifier.fillMaxWidth()
         .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, pressHoldDurationMs = 460, onClick = onClick) else Modifier)
-        .clip(shape).then(cardSurface).libraryItemOutline(miuix, shape)
+        .clip(shape).then(cardSurface)
         .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onClick = onClick))
         .padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         LibraryArtwork(
@@ -171,7 +158,7 @@ internal fun LibraryAlbumTile(name: String, tracks: List<AudioTrack>, miuix: Boo
     val coverKey = coverTrack?.let { albumCoverTransitionKey(it.albumId ?: 0L, name, it.artist) }
     Column(Modifier.fillMaxWidth()
         .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, pressHoldDurationMs = 460, onClick = onClick) else Modifier)
-        .clip(shape).then(cardSurface).libraryItemOutline(miuix, shape)
+        .clip(shape).then(cardSurface)
         .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onClick = onClick)).padding(10.dp)) {
         LibraryArtwork(
             coverTrack,
@@ -195,7 +182,7 @@ internal fun LibrarySongRow(track: AudioTrack, miuix: Boolean, onClick: () -> Un
     } else Modifier.background(bg, shape)
     Row(Modifier.fillMaxWidth()
         .then(if (miuix) Modifier.miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = shape, onLongClick = onMore, onClick = onClick) else Modifier)
-        .clip(shape).then(cardSurface).libraryItemOutline(miuix, shape)
+        .clip(shape).then(cardSurface)
         .then(if (miuix) Modifier else Modifier.m3CardPress(shape, onLongClick = onMore, onClick = onClick))
         .padding(start = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         LibraryArtwork(track, miuix, Modifier.size(52.dp))

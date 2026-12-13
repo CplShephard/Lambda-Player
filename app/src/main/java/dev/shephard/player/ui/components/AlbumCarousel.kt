@@ -49,6 +49,7 @@ fun AlbumCarousel(
     modifier: Modifier = Modifier,
     placeholderColor: Color = Color.DarkGray,
     placeholderContentColor: Color = Color.White,
+    currentCoverModifier: Modifier = Modifier,
 ) {
     if (queue.isEmpty()) return
     val actualIndex = currentIndex.coerceIn(queue.indices)
@@ -148,7 +149,8 @@ fun AlbumCarousel(
                 Box(
                     Modifier.aspectRatio(1f)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(placeholderColor),
+                        .background(placeholderColor)
+                        .then(if (isFocused) currentCoverModifier else Modifier),
                     contentAlignment = Alignment.Center,
                 ) {
                     var loaded by remember(track.albumArtUri) { mutableStateOf(false) }

@@ -72,6 +72,9 @@ import dev.shephard.player.player.PlaybackProgress
 import dev.shephard.player.player.PlayerUiState
 import kotlinx.coroutines.flow.StateFlow
 import dev.shephard.player.ui.i18n.LocalStrings
+import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
+import dev.shephard.player.ui.navigation.nowPlayingTransitionBackgroundSource
+import dev.shephard.player.ui.navigation.nowPlayingTransitionSource
 
 /** PixelPlayer MiniPlayerHeight. */
 private val MiniPlayerM3Height = 64.dp
@@ -88,6 +91,7 @@ fun M3MiniPlayer(
     onPreviousClick: () -> Unit = {},
     onSeekPreview: (Long) -> Unit = {},
     onSeekCommit: (Long) -> Unit = {},
+    enableNowPlayingTransition: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val track: AudioTrack = state.currentTrack ?: return
@@ -104,7 +108,10 @@ fun M3MiniPlayer(
     )
     val miniForeground = miniPlayerContrastColor(miniSurface)
     val accentForeground = miniPlayerContrastColor(coverAccent)
+    val nowPlayingSurface = lerp(MaterialTheme.colorScheme.surface, coverAccent, 0.25f)
+    val nowPlayingForeground = miniPlayerContrastColor(nowPlayingSurface)
     val progressTrack = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, coverAccent, 0.24f)
+    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
     // Smoothed between progress ticks, same as the other players.
     val fraction = rememberSmoothProgressFraction(
         positionMs = progress.positionMs,
@@ -123,7 +130,14 @@ fun M3MiniPlayer(
             color = miniSurface,
             tonalElevation = 3.dp,
             shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(
+                if (enableNowPlayingTransition) {
+                    Modifier.nowPlayingTransitionBackgroundSource(
+                        color = miniSurface,
+                        cornerRadius = MiniPlayerM3CornerRadius,
+                    )
+                } else Modifier
+            ),
         ) {
             Column {
                 MiniPlayerM3Row(
@@ -132,6 +146,7 @@ fun M3MiniPlayer(
                     accentColor = coverAccent,
                     accentForeground = accentForeground,
                     surfaceForeground = miniForeground,
+                    enableNowPlayingTransition = enableNowPlayingTransition,
                     onPlayPauseClick = onPlayPauseClick,
                     onNextClick = onNextClick,
                     onPreviousClick = onPreviousClick,
@@ -147,7 +162,25 @@ fun M3MiniPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(16.dp)
-                        .padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = 4.dp)
+                        .then(
+                            if (enableNowPlayingTransition) {
+                                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Progress) { transitionProgress ->
+                                    PlayerProgressTransitionSnapshot(
+                                        fraction = fraction,
+                                        progress = transitionProgress,
+                                        useM3Wave = true,
+                                        isPlaying = state.isPlaying,
+                                        sourceActiveColor = coverAccent,
+                                        targetActiveColor = coverAccent,
+                                        sourceTrackColor = progressTrack,
+                                        targetTrackColor = nowPlayingForeground.copy(alpha = 0.24f),
+                                        sourceStrokeDp = 4f,
+                                        targetStrokeDp = 5f,
+                                    )
+                                }
+                            } else Modifier
+                        ),
                 )
             }
         }
@@ -208,10 +241,18 @@ private fun MiniPlayerM3Row(
     accentColor: Color,
     accentForeground: Color,
     surfaceForeground: Color,
+    enableNowPlayingTransition: Boolean,
     onPlayPauseClick: () -> Unit,
     onNextClick: () -> Unit,
     onPreviousClick: () -> Unit,
 ) {
+    val targetSurface = lerp(MaterialTheme.colorScheme.surface, accentColor, 0.25f)
+    val targetSurfaceVariant = lerp(MaterialTheme.colorScheme.surfaceVariant, accentColor, 0.30f)
+    val targetTextColor = miniPlayerContrastColor(targetSurface)
+    val targetArtistColor = miniPlayerContrastColor(targetSurfaceVariant)
+    val targetControlContainer = lerp(MaterialTheme.colorScheme.secondaryContainer, accentColor, 0.48f)
+    val targetControlForeground = miniPlayerContrastColor(targetControlContainer)
+    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,7 +265,22 @@ private fun MiniPlayerM3Row(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.30f)),
+                .background(lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.30f))
+                .then(
+                    if (enableNowPlayingTransition) {
+                        Modifier.nowPlayingTransitionSource(
+                            element = NowPlayingTransitionElement.Cover,
+                            cornerRadius = 8.dp,
+                        ) { _ ->
+                            PlayerCoverTransitionSnapshot(
+                                track = track,
+                                placeholderColor = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, accentColor, 0.30f),
+                                placeholderContentColor = accentForeground,
+                                useMiuix = false,
+                            )
+                        }
+                    } else Modifier
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (track.albumArtUri != null) {
@@ -263,6 +319,20 @@ private fun MiniPlayerM3Row(
                 color = surfaceForeground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (enableNowPlayingTransition) {
+                    Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Title) { transitionProgress ->
+                        PlayerTextTransitionSnapshot(
+                            text = track.title,
+                            progress = transitionProgress,
+                            useMiuix = false,
+                            sourceFontSizeSp = 15f,
+                            targetFontSizeSp = MaterialTheme.typography.titleLarge.fontSize.value,
+                            sourceColor = surfaceForeground,
+                            targetColor = targetTextColor,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else Modifier,
             )
             Text(
                 text = track.artist,
@@ -273,6 +343,20 @@ private fun MiniPlayerM3Row(
                 color = surfaceForeground.copy(alpha = 0.72f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = if (enableNowPlayingTransition) {
+                    Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Artist) { transitionProgress ->
+                        PlayerTextTransitionSnapshot(
+                            text = track.artist,
+                            progress = transitionProgress,
+                            useMiuix = false,
+                            sourceFontSizeSp = 13f,
+                            targetFontSizeSp = MaterialTheme.typography.bodyMedium.fontSize.value,
+                            sourceColor = surfaceForeground.copy(alpha = 0.72f),
+                            targetColor = targetArtistColor,
+                            fontWeight = FontWeight.Normal,
+                        )
+                    }
+                } else Modifier,
             )
         }
 
@@ -283,6 +367,24 @@ private fun MiniPlayerM3Row(
             containerColor = accentForeground.copy(alpha = 0.92f),
             contentColor = accentColor,
             onClick = onPreviousClick,
+            modifier = if (enableNowPlayingTransition) {
+                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Previous, cornerRadius = 18.dp) { transitionProgress ->
+                    PlayerTransportTransitionSnapshot(
+                        element = TransportTransitionElement.Previous,
+                        isPlaying = isPlaying,
+                        progress = transitionProgress,
+                        useMiuix = false,
+                        sourceIconColor = accentColor,
+                        targetIconColor = targetControlForeground,
+                        sourceContainerColor = accentForeground.copy(alpha = 0.92f),
+                        targetContainerColor = targetControlContainer,
+                        sourceIconSizeDp = 22f,
+                        targetIconSizeDp = if (isLandscape) 20f else 32f,
+                        sourceCornerRadiusDp = 18f,
+                        targetCornerRadiusDp = if (isLandscape) 22f else 40f,
+                    )
+                }
+            } else Modifier,
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipPrevious,
@@ -298,6 +400,24 @@ private fun MiniPlayerM3Row(
             containerColor = accentColor,
             contentColor = accentForeground,
             onClick = onPlayPauseClick,
+            modifier = if (enableNowPlayingTransition) {
+                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.PlayPause, cornerRadius = 18.dp) { transitionProgress ->
+                    PlayerTransportTransitionSnapshot(
+                        element = TransportTransitionElement.PlayPause,
+                        isPlaying = isPlaying,
+                        progress = transitionProgress,
+                        useMiuix = false,
+                        sourceIconColor = accentForeground,
+                        targetIconColor = miniPlayerContrastColor(accentColor),
+                        sourceContainerColor = accentColor,
+                        targetContainerColor = accentColor,
+                        sourceIconSizeDp = 22f,
+                        targetIconSizeDp = if (isLandscape) 24f else 36f,
+                        sourceCornerRadiusDp = 18f,
+                        targetCornerRadiusDp = if (isPlaying) 26f else 60f,
+                    )
+                }
+            } else Modifier,
         ) {
             AnimatedContent(
                 targetState = isPlaying,
@@ -322,6 +442,24 @@ private fun MiniPlayerM3Row(
             containerColor = accentForeground.copy(alpha = 0.92f),
             contentColor = accentColor,
             onClick = onNextClick,
+            modifier = if (enableNowPlayingTransition) {
+                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Next, cornerRadius = 18.dp) { transitionProgress ->
+                    PlayerTransportTransitionSnapshot(
+                        element = TransportTransitionElement.Next,
+                        isPlaying = isPlaying,
+                        progress = transitionProgress,
+                        useMiuix = false,
+                        sourceIconColor = accentColor,
+                        targetIconColor = targetControlForeground,
+                        sourceContainerColor = accentForeground.copy(alpha = 0.92f),
+                        targetContainerColor = targetControlContainer,
+                        sourceIconSizeDp = 22f,
+                        targetIconSizeDp = if (isLandscape) 20f else 32f,
+                        sourceCornerRadiusDp = 18f,
+                        targetCornerRadiusDp = if (isLandscape) 22f else 40f,
+                    )
+                }
+            } else Modifier,
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipNext,
@@ -338,6 +476,7 @@ private fun MiniPlayerM3CircleButton(
     containerColor: Color,
     contentColor: Color,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Box(
@@ -345,6 +484,7 @@ private fun MiniPlayerM3CircleButton(
             .size(size)
             .clip(CircleShape)
             .background(containerColor)
+            .then(modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
