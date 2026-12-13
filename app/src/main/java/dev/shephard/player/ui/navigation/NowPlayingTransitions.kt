@@ -27,10 +27,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -39,13 +37,15 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.lerp
 import dev.shephard.player.player.PlayerUiState
-import dev.shephard.player.ui.glass.bgeffect.BgEffectBackground
-import dev.shephard.player.ui.miuix.MiuixAppTheme
+import dev.shephard.player.ui.components.MiuixNowPlayingBackground
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 internal enum class NowPlayingTransitionStyle { Miuix, M3 }
+
+/** Keep the mini-player and full-screen cover corners identical throughout the shared morph. */
+internal val NowPlayingCoverCornerRadius = 8.dp
 
 internal enum class NowPlayingTransitionElement {
     Cover,
@@ -57,7 +57,7 @@ internal enum class NowPlayingTransitionElement {
     Next,
 }
 
-internal enum class TransitionPhase { Opening, Open, Closing }
+internal enum class TransitionPhase { Opening, Open, InteractiveClosing, Closing }
 
 internal data class NowPlayingElementSource(
     val bounds: Rect,
@@ -94,6 +94,8 @@ internal class NowPlayingTransitionCoordinator {
     private val targetElements = mutableStateMapOf<NowPlayingTransitionElement, NowPlayingElementTarget>()
     private var backgroundSource by mutableStateOf<NowPlayingBackgroundSource?>(null)
     private var nextId by mutableIntStateOf(0)
+    private var interactiveCloseStartProgress = 1f
+    private var interactiveReturnPhase = TransitionPhase.Open
 
     var session by mutableStateOf<NowPlayingTransitionSession?>(null)
         private set
@@ -103,9 +105,16 @@ internal class NowPlayingTransitionCoordinator {
 
     private var backgroundOverlayActive by mutableStateOf(false)
     val isBackgroundOverlayActive: Boolean get() = backgroundOverlayActive
+    val sheetContentAlpha: Float
+        get() = when (session?.phase) {
+            TransitionPhase.Opening, TransitionPhase.InteractiveClosing, TransitionPhase.Closing ->
+                session?.progress ?: 1f
+            else -> 1f
+        }
     val buttonFadeAlpha: Float
         get() = when (session?.phase) {
-            TransitionPhase.Opening, TransitionPhase.Closing -> session?.progress ?: 1f
+            TransitionPhase.Opening, TransitionPhase.InteractiveClosing, TransitionPhase.Closing ->
+                session?.progress ?: 1f
             else -> 1f
         }
 
@@ -148,6 +157,8 @@ internal class NowPlayingTransitionCoordinator {
         if (!elements.keys.containsAll(NowPlayingTransitionElement.entries)) return false
 
         targetElements.clear()
+        interactiveCloseStartProgress = 1f
+        interactiveReturnPhase = TransitionPhase.Open
         backgroundOverlayActive = true
         session = NowPlayingTransitionSession(
             id = ++nextId,
@@ -161,14 +172,50 @@ internal class NowPlayingTransitionCoordinator {
         return true
     }
 
+    fun startInteractiveClosing(): Boolean {
+        val current = session ?: return false
+        if (current.phase == TransitionPhase.Closing) return false
+        if (current.phase == TransitionPhase.InteractiveClosing) return true
+        interactiveCloseStartProgress = current.progress.coerceIn(0f, 1f)
+        interactiveReturnPhase = current.phase
+        backgroundOverlayActive = true
+        session = current.copy(
+            phase = TransitionPhase.InteractiveClosing,
+            elements = sourceElements.toMap().ifEmpty { current.elements },
+            targets = targetElements.toMap().ifEmpty { current.targets },
+            background = backgroundSource ?: current.background,
+            onFinished = null,
+        )
+        return true
+    }
+
+    fun updateInteractiveCloseProgress(backProgress: Float) {
+        val current = session?.takeIf { it.phase == TransitionPhase.InteractiveClosing } ?: return
+        val openProgress = interactiveCloseStartProgress * (1f - backProgress.coerceIn(0f, 1f))
+        session = current.copy(progress = openProgress)
+    }
+
+    fun cancelInteractiveClosing() {
+        val current = session?.takeIf { it.phase == TransitionPhase.InteractiveClosing } ?: return
+        session = current.copy(
+            phase = interactiveReturnPhase,
+            progress = interactiveCloseStartProgress,
+            onFinished = null,
+        )
+        backgroundOverlayActive = interactiveReturnPhase != TransitionPhase.Open
+    }
+
     fun startClosing(onFinished: () -> Unit): Boolean {
         val current = session ?: return false
-        if (current.phase == TransitionPhase.Closing) return true
+        if (current.phase == TransitionPhase.Closing) {
+            if (current.onFinished == null) session = current.copy(onFinished = onFinished)
+            return true
+        }
         backgroundOverlayActive = true
         session = current.copy(
             phase = TransitionPhase.Closing,
-            elements = sourceElements.toMap(),
-            targets = targetElements.toMap(),
+            elements = sourceElements.toMap().ifEmpty { current.elements },
+            targets = targetElements.toMap().ifEmpty { current.targets },
             background = backgroundSource ?: current.background,
             onFinished = onFinished,
         )
@@ -333,7 +380,7 @@ internal fun NowPlayingTransitionDriver(coordinator: NowPlayingTransitionCoordin
                 coordinator.finishClosing(session.id)
             }
 
-            TransitionPhase.Open -> Unit
+            TransitionPhase.InteractiveClosing, TransitionPhase.Open -> Unit
         }
     }
 }
@@ -372,27 +419,13 @@ internal fun NowPlayingTransitionBackground(
                     .clip(RoundedCornerShape(corner.dp)),
             ) {
                 if (useMiuix) {
-                    val isDarkTheme = MiuixAppTheme.colorScheme.background.luminance() < 0.5f
-                    val gradientColors = if (isDarkTheme) {
-                        listOf(Color(0xFF092C27), Color(0xFF102C37), Color(0xFF10151B))
-                    } else {
-                        listOf(Color(0xFFC8F2D8), Color(0xFFCEEAF4), Color(0xFFE6F6DF))
-                    }
                     Box(Modifier.fillMaxSize().background(session.background.color))
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = progress }
-                            .background(Brush.verticalGradient(gradientColors)),
-                    )
                     Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress }) {
-                        BgEffectBackground(
-                            isDarkTheme = isDarkTheme,
+                        MiuixNowPlayingBackground(
+                            track = state.currentTrack,
+                            isPlaying = state.isPlaying,
                             modifier = Modifier.fillMaxSize(),
-                            dynamicBackground = false,
-                            isFullSize = true,
-                            surface = Color.Transparent,
-                        ) {}
+                        )
                     }
                 } else {
                     val accent = Color(state.glowColorArgb)
@@ -425,9 +458,27 @@ internal fun NowPlayingTransitionElements(
             session.elements.forEach { (element, source) ->
                 val target = session.targets[element]
                 val targetBounds = target?.bounds ?: source.bounds
-                val frame = interpolateRect(source.bounds, targetBounds, progress)
+                val frame = if (element == NowPlayingTransitionElement.Progress) {
+                    // Progress bars move and widen between layouts, but keep their lane height;
+                    // stretching the tiny mini-player lane made the wave and flat Miuix track
+                    // look vertically inflated during the shared transition.
+                    val centerY = lerpFloat(source.bounds.center.y, targetBounds.center.y, progress)
+                    val laneHeight = maxOf(source.bounds.height, with(density) { 12.dp.toPx() })
+                    Rect(
+                        left = lerpFloat(source.bounds.left, targetBounds.left, progress),
+                        top = centerY - laneHeight / 2f,
+                        right = lerpFloat(source.bounds.right, targetBounds.right, progress),
+                        bottom = centerY + laneHeight / 2f,
+                    )
+                } else {
+                    interpolateRect(source.bounds, targetBounds, progress)
+                }
                 val targetCornerRadius = target?.cornerRadiusDp ?: source.cornerRadiusDp
-                val cornerRadius = lerpFloat(source.cornerRadiusDp, targetCornerRadius, progress).coerceAtLeast(0f)
+                val cornerRadius = if (element == NowPlayingTransitionElement.Cover) {
+                    source.cornerRadiusDp
+                } else {
+                    lerpFloat(source.cornerRadiusDp, targetCornerRadius, progress).coerceAtLeast(0f)
+                }
 
                 Box(
                     modifier = Modifier

@@ -3,15 +3,12 @@
 package dev.shephard.player.ui.components
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,12 +16,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import top.yukonga.miuix.kmp.utils.SinkFeedback
@@ -33,12 +27,12 @@ import top.yukonga.miuix.kmp.utils.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Miuix tilt feedback with a clipped white press layer and optional long-press action. */
+/** Miuix tilt feedback with optional long-press action and no white card outline. */
 fun Modifier.miuixWidgetClick(
     enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") pressScale: Float = 0.94f,
     maxTiltDegrees: Float = 8f,
-    shape: Shape = RectangleShape,
+    @Suppress("UNUSED_PARAMETER") shape: Shape = RectangleShape,
     onLongClick: (() -> Unit)? = null,
     /** Keep the 3D press indication through a route's shared-cover transition. */
     pressHoldDurationMs: Long = 0L,
@@ -47,7 +41,6 @@ fun Modifier.miuixWidgetClick(
     val interactionSource = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
     var lastPressPosition by remember { mutableStateOf(Offset.Zero) }
-    val pressed by interactionSource.collectIsPressedAsState()
     if (pressHoldDurationMs > 0L) {
         androidx.compose.runtime.LaunchedEffect(interactionSource) {
             interactionSource.interactions.collect { interaction ->
@@ -55,11 +48,6 @@ fun Modifier.miuixWidgetClick(
             }
         }
     }
-    val overlayAlpha by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.09f else 0f,
-        animationSpec = tween(if (pressed) 85 else 150),
-        label = "miuixWidgetPressedOverlay",
-    )
     val tiltFeedback = remember(maxTiltDegrees) { TiltFeedback(tiltAmount = maxTiltDegrees) }
 
     val clickModifier = if (onLongClick == null) {
@@ -107,15 +95,6 @@ fun Modifier.miuixWidgetClick(
             delay = null,
         )
         .then(clickModifier)
-        .drawWithCache {
-            val outline = shape.createOutline(size, layoutDirection, this)
-            onDrawWithContent {
-                drawContent()
-                if (overlayAlpha > 0f) {
-                    drawOutline(outline, Color.White.copy(alpha = overlayAlpha))
-                }
-            }
-        }
 }
 
 fun Modifier.miuixSinkClick(
