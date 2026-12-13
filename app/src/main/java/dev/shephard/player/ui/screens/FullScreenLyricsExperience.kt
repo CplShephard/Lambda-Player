@@ -145,7 +145,8 @@ fun FullScreenLyricsExperience(
     val primary = if (useMiuix) MiuixAppTheme.colorScheme.primary else MaterialTheme.colorScheme.primary
     val textStyle = if (useMiuix) MiuixAppTheme.typography.bodyMedium else MaterialTheme.typography.bodyMedium
     val titleStyle = if (useMiuix) MiuixAppTheme.typography.titleLarge else MaterialTheme.typography.titleLarge
-    val lyricsBackground = if (useMiuix) Color.Transparent else MaterialTheme.colorScheme.surface
+    // Miuix lyrics sit over the blurred cover backdrop; a light black wash improves contrast.
+    val lyricsBackground = if (useMiuix) Color.Black.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface
     val lyricsForeground = if (useMiuix || lyricsBackground.luminance() < 0.52f) Color.White else Color(0xFF17131A)
 
     var showSearch by remember { mutableStateOf(false) }

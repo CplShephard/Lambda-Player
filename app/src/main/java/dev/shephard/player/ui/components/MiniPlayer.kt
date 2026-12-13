@@ -10,7 +10,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -129,15 +128,6 @@ fun MiniPlayer(
                     } else {
                         Modifier.background(solidColor)
                     }
-                )
-                .then(
-                    if (liquidGlassEnabled && blurActive) {
-                        Modifier.border(
-                            width = 1.dp,
-                            color = Color.White.copy(alpha = 0.12f),
-                            shape = miniPlayerShape,
-                        )
-                    } else Modifier
                 )
                 .then(
                     if (enableNowPlayingTransition) {

@@ -158,13 +158,17 @@ internal fun PlayerProgressTransitionSnapshot(
     targetTrackColor: Color,
     sourceStrokeDp: Float,
     targetStrokeDp: Float,
+    sourceEdgeInsetDp: Float = 0f,
+    targetEdgeInsetDp: Float = 0f,
 ) {
     val activeColor = lerp(sourceActiveColor, targetActiveColor, progress)
     val trackColor = lerp(sourceTrackColor, targetTrackColor, progress)
     val strokeDp = lerpFloat(sourceStrokeDp, targetStrokeDp, progress)
     Canvas(Modifier.fillMaxSize()) {
         val centerY = size.height / 2f
-        val edgeInset = strokeDp.dp.toPx() / 2f
+        val minimumCapInset = if (useM3Wave) strokeDp.dp.toPx() / 2f else 0f
+        val requestedInset = lerpFloat(sourceEdgeInsetDp, targetEdgeInsetDp, progress).dp.toPx()
+        val edgeInset = maxOf(minimumCapInset, requestedInset).coerceAtMost(size.width / 2f)
         val startX = edgeInset
         val endX = (size.width - edgeInset).coerceAtLeast(startX)
         val trackStroke = Stroke(width = strokeDp.dp.toPx(), cap = StrokeCap.Round)
@@ -175,8 +179,9 @@ internal fun PlayerProgressTransitionSnapshot(
         if (!useM3Wave || !isPlaying) {
             drawLine(activeColor, androidx.compose.ui.geometry.Offset(startX, centerY), androidx.compose.ui.geometry.Offset(activeEndX, centerY), strokeWidth = trackStroke.width, cap = StrokeCap.Round)
         } else {
-            val amplitude = (size.height * 0.15f).coerceAtMost(strokeDp.dp.toPx() * 0.65f)
-            val wavelength = (size.width * 0.28f).coerceAtLeast(1f)
+            // Keep the expressive wave's scale independent of the bar's animated frame size.
+            val amplitude = minOf(3.dp.toPx(), strokeDp.dp.toPx() * 0.65f)
+            val wavelength = 40.dp.toPx()
             val path = Path().apply {
                 moveTo(startX, centerY)
                 val segments = 48

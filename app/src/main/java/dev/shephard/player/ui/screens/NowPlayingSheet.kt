@@ -14,9 +14,6 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +60,7 @@ import dev.shephard.player.ui.miuix.ExperimentalMaterial3Api
 import dev.shephard.player.ui.miuix.Icon
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import dev.shephard.player.ui.components.MiuixDrawer
+import dev.shephard.player.ui.components.MiuixNowPlayingBackground
 import dev.shephard.player.ui.components.NowPlayingPageIndicator
 import dev.shephard.player.ui.components.MiuixDrawerDefaults
 import dev.shephard.player.ui.components.QueueRemoveButton
@@ -72,7 +70,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,15 +79,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -99,7 +93,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
-import coil.compose.AsyncImagePainter
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import dev.shephard.player.data.AudioTrack
@@ -112,10 +105,10 @@ import dev.shephard.player.ui.components.MinimalSeekBar
 import dev.shephard.player.ui.components.MiuixPlayPauseButton
 import dev.shephard.player.ui.components.bounceClick
 import dev.shephard.player.ui.components.overScrollVertical
-import dev.shephard.player.ui.glass.bgeffect.BgEffectBackground
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.navigation.LocalNowPlayingTransitionCoordinator
 import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
+import dev.shephard.player.ui.navigation.NowPlayingCoverCornerRadius
 import dev.shephard.player.ui.navigation.nowPlayingTransitionBackgroundVisibility
 import dev.shephard.player.ui.navigation.nowPlayingTransitionFade
 import dev.shephard.player.ui.navigation.nowPlayingTransitionTarget
@@ -133,24 +126,13 @@ onDismiss: () -> Unit
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
     val track = state.currentTrack
     val strings = LocalStrings.current
-    val isDarkTheme = MiuixAppTheme.colorScheme.background.luminance() < 0.5f
-    val gradientBase = if (isDarkTheme) {
-        listOf(Color(0xFF092C27), Color(0xFF102C37), Color(0xFF10151B))
-    } else {
-        listOf(Color(0xFFC8F2D8), Color(0xFFCEEAF4), Color(0xFFE6F6DF))
-    }
-    val transitionBackgroundActive = LocalNowPlayingTransitionCoordinator.current?.isBackgroundOverlayActive == true
+    val transitionCoordinator = LocalNowPlayingTransitionCoordinator.current
+    val sheetContentAlpha = transitionCoordinator?.sheetContentAlpha ?: 1f
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
     val lyricsPagerState = rememberPagerState(pageCount = { 2 })
-
-    val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 140.dp.toPx() }
-
-    val dragOffset = remember { androidx.compose.animation.core.Animatable(0f) }
-    val dragScope = rememberCoroutineScope()
-    var hasEnteredRest by remember { mutableStateOf(true) }
+    val coroutineScope = rememberCoroutineScope()
 
     val artSlideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
     durationMillis = 260,
@@ -162,101 +144,39 @@ onDismiss: () -> Unit
 )
 
     val configuration = LocalConfiguration.current
-    var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
-    val screenHeightPx = measuredHeightPx
-    // True while a predictive back gesture drags the sheet (rounds the corners like a drag).
-    var isBackGestureActive by remember { mutableStateOf(false) }
 
-    val dismissWithAnimation: () -> Unit = onDismiss
-
-    // Same predictive back as the Miuix drawers (WindowBottomSheet): while the back gesture runs
-    // the sheet follows it downwards, releasing slides it off screen, cancelling snaps it back.
     PredictiveBackHandler(enabled = !showQueue && !showPlaylists) { events ->
         if (lyricsPagerState.currentPage == 1) {
             // Back from lyrics returns to Now Playing instead of dismissing the player sheet.
             events.collect { }
             lyricsPagerState.animateScrollToPage(0)
         } else {
-            isBackGestureActive = true
+            val sharedClose = transitionCoordinator?.startInteractiveClosing() == true
             try {
                 events.collect { event ->
-                    dragOffset.snapTo(event.progress.coerceIn(0f, 1f) * screenHeightPx)
+                    if (sharedClose) {
+                        transitionCoordinator?.updateInteractiveCloseProgress(event.progress)
+                    }
                 }
-                isBackGestureActive = false
-                dismissWithAnimation()
+                onDismiss()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                isBackGestureActive = false
-                dragScope.launch { dragOffset.animateTo(0f, androidx.compose.animation.core.tween(150)) }
+                if (sharedClose) transitionCoordinator?.cancelInteractiveClosing()
                 throw cancelled
             }
         }
     }
 
-
-    var isInteractingWithSheet by remember { mutableStateOf(false) }
-    val isFullyExpanded by remember {
-        androidx.compose.runtime.derivedStateOf { hasEnteredRest && !isInteractingWithSheet && !isBackGestureActive && dragOffset.value <= 0.5f }
-    }
-    val sheetCornerRadius by androidx.compose.animation.core.animateDpAsState(
-    targetValue = if (isFullyExpanded) 0.dp else 30.dp,
-    animationSpec = androidx.compose.animation.core.spring(
-    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-),
-    label = "sheetCornerRadius"
-)
-    val sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(sheetCornerRadius)
-
     Box(
-    modifier = Modifier
-    .fillMaxSize()
-    .onSizeChanged { measuredHeightPx = it.height.toFloat() }
-    .graphicsLayer {
-        val p = (dragOffset.value / screenHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        translationY = dragOffset.value.coerceAtLeast(0f)
-        alpha = (1f - p * .22f).coerceIn(0f, 1f)
-        shape = sheetShape
-        clip = true
-    }
-    .then(if (transitionBackgroundActive) Modifier else Modifier.background(Brush.verticalGradient(gradientBase)))
-    .draggable(
-    orientation = Orientation.Vertical,
-    enabled = lyricsPagerState.currentPage == 0,
-    state = rememberDraggableState { delta ->
-        val next = (dragOffset.value + delta).coerceAtLeast(0f)
-        dragScope.launch { dragOffset.snapTo(next) }
-    },
-    onDragStarted = {
-        isInteractingWithSheet = true
-    },
-    onDragStopped = { velocity ->
-        if (dragOffset.value > dismissThresholdPx || velocity > 2500f) {
-            onDismiss()
-        } else {
-            dragScope.launch {
-                dragOffset.animateTo(
-                targetValue = 0f,
-                animationSpec = androidx.compose.animation.core.spring(
-                dampingRatio = 0.82f,
-                stiffness = 320f
-            )
-            )
-                isInteractingWithSheet = false
-            }
-        }
-    }
-)
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = sheetContentAlpha },
     ) {
-
-        // Reuse the About gradient: shader-backed on newer Android and Cloudy-blurred on older versions.
         Box(Modifier.fillMaxSize().nowPlayingTransitionBackgroundVisibility()) {
-            BgEffectBackground(
-                isDarkTheme = isDarkTheme,
+            MiuixNowPlayingBackground(
+                track = track,
+                isPlaying = state.isPlaying,
                 modifier = Modifier.fillMaxSize(),
-                dynamicBackground = false,
-                isFullSize = true,
-                surface = Color.Transparent,
-            ) {}
+            )
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -282,7 +202,7 @@ onDismiss: () -> Unit
                     lyricsLabel = strings.lyrics,
                     selectedColor = Color.White,
                     unselectedColor = Color.Gray,
-                    onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
+                    onPageSelected = { selected -> coroutineScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
                 )
                 HorizontalPager(
                     state = lyricsPagerState,
@@ -327,17 +247,18 @@ onDismiss: () -> Unit
                                             modifier = Modifier.fillMaxWidth().height(artHeight),
                                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                                            coverCornerRadius = NowPlayingCoverCornerRadius,
                                             currentCoverModifier = Modifier.nowPlayingTransitionTarget(
                                                 NowPlayingTransitionElement.Cover,
-                                                cornerRadius = 24.dp,
+                                                cornerRadius = NowPlayingCoverCornerRadius,
                                             ),
                                         )
                                     } else {
                                         Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                                             Box(
-                                                Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                                Modifier.size(artHeight).clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
                                                     .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
+                                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
@@ -593,17 +514,18 @@ private fun MiuixLandscapeContent(
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                            coverCornerRadius = NowPlayingCoverCornerRadius,
                             currentCoverModifier = Modifier.nowPlayingTransitionTarget(
                                 NowPlayingTransitionElement.Cover,
-                                cornerRadius = 24.dp,
+                                cornerRadius = NowPlayingCoverCornerRadius,
                             ),
                         )
                     } else {
                         Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                             Box(
-                                Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                Modifier.size(artHeight).clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
                                     .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
+                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.MusicNote, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(48.dp))

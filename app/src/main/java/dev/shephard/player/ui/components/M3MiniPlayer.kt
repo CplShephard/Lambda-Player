@@ -177,6 +177,8 @@ fun M3MiniPlayer(
                                         targetTrackColor = nowPlayingForeground.copy(alpha = 0.24f),
                                         sourceStrokeDp = 4f,
                                         targetStrokeDp = 5f,
+                                        sourceEdgeInsetDp = 6f,
+                                        targetEdgeInsetDp = if (isLandscape) 6f else 8f,
                                     )
                                 }
                             } else Modifier

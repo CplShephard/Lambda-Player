@@ -23,6 +23,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.imageLoader
@@ -50,6 +51,7 @@ fun AlbumCarousel(
     placeholderColor: Color = Color.DarkGray,
     placeholderContentColor: Color = Color.White,
     currentCoverModifier: Modifier = Modifier,
+    coverCornerRadius: Dp = 24.dp,
 ) {
     if (queue.isEmpty()) return
     val actualIndex = currentIndex.coerceIn(queue.indices)
@@ -135,7 +137,7 @@ fun AlbumCarousel(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
             itemSpacing = 8.dp,
-            itemCornerRadius = 24.dp,
+            itemCornerRadius = coverCornerRadius,
             itemKey = { index ->
                 val track = queue.getOrNull(index)
                 if (index == actualIndex && track != null && track.id in duplicateIds)
@@ -148,7 +150,7 @@ fun AlbumCarousel(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.aspectRatio(1f)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(coverCornerRadius))
                         .background(placeholderColor)
                         .then(if (isFocused) currentCoverModifier else Modifier),
                     contentAlignment = Alignment.Center,

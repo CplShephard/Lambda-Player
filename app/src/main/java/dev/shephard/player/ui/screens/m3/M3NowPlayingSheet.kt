@@ -6,17 +6,10 @@ package dev.shephard.player.ui.screens.m3
 
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,10 +61,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -89,10 +79,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import kotlin.math.min
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,6 +99,7 @@ import dev.shephard.player.player.RepeatMode
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.navigation.LocalNowPlayingTransitionCoordinator
 import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
+import dev.shephard.player.ui.navigation.NowPlayingCoverCornerRadius
 import dev.shephard.player.ui.navigation.nowPlayingTransitionFade
 import dev.shephard.player.ui.navigation.nowPlayingTransitionTarget
 import kotlinx.coroutines.flow.collect
@@ -177,81 +166,44 @@ onDismiss: () -> Unit,
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
     val strings = LocalStrings.current
     val nowPlayingBackground = MaterialTheme.colorScheme.surface
-    val transitionBackgroundActive = LocalNowPlayingTransitionCoordinator.current?.isBackgroundOverlayActive == true
+    val transitionCoordinator = LocalNowPlayingTransitionCoordinator.current
+    val sheetContentAlpha = transitionCoordinator?.sheetContentAlpha ?: 1f
 
     var showQueue by remember { mutableStateOf(false) }
     val lyricsPagerState = rememberPagerState(pageCount = { 2 })
     var showAddToPlaylist by remember { mutableStateOf(false) }
-
-    val density = LocalDensity.current
-    val dismissThresholdPx = with(density) { 140.dp.toPx() }
     val configuration = LocalConfiguration.current
-    val dragOffset = remember { Animatable(0f) }
-    val dragScope = rememberCoroutineScope()
+    val coroutineScope = rememberCoroutineScope()
 
-    var hasEnteredRest by remember { mutableStateOf(true) }
-    val enterSpring = remember { spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 180f) }
-
-    var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
-    val screenHeightPx = measuredHeightPx
-
-    var isInteractingWithSheet by remember { mutableStateOf(false) }
-    val isFullyExpanded by remember { derivedStateOf { hasEnteredRest && !isInteractingWithSheet && dragOffset.value <= 0.5f } }
-    val sheetCornerRadius by animateDpAsState(
-    targetValue = if (isFullyExpanded) 0.dp else 28.dp,
-    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-    label = "sheetCornerRadiusM3"
-)
-
-    val dismissWithAnimation: () -> Unit = onDismiss
-
-    // Same predictive back as the M3 drawers (ModalBottomSheet): the sheet shrinks towards the
-    // bottom edge while the gesture runs; releasing slides it down (keeping that scale, exactly
-    // like ModalBottomSheet's hide), cancelling springs it back to full size.
     PredictiveBackHandler(enabled = !showQueue && !showAddToPlaylist) { events ->
         if (lyricsPagerState.currentPage == 1) {
             // Back from lyrics returns to Now Playing instead of dismissing the player sheet.
             events.collect { }
             lyricsPagerState.animateScrollToPage(0)
         } else {
+            val sharedClose = transitionCoordinator?.startInteractiveClosing() == true
             try {
                 events.collect { event ->
-                    dragOffset.snapTo(event.progress.coerceIn(0f, 1f) * screenHeightPx)
+                    if (sharedClose) {
+                        transitionCoordinator?.updateInteractiveCloseProgress(event.progress)
+                    }
                 }
-                dismissWithAnimation()
+                onDismiss()
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                dragScope.launch { dragOffset.animateTo(0f, animationSpec = enterSpring) }
+                if (sharedClose) transitionCoordinator?.cancelInteractiveClosing()
                 throw cancelled
             }
         }
     }
 
     Box(
-    modifier = Modifier
-    .fillMaxSize()
-    .onSizeChanged { measuredHeightPx = it.height.toFloat() }
-    .graphicsLayer {
-        val p = (dragOffset.value / screenHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-        translationY = dragOffset.value.coerceAtLeast(0f)
-        alpha = (1f - p * .22f).coerceIn(0f, 1f)
-        shape = RoundedCornerShape(sheetCornerRadius)
-        clip = true
-    }
-    .then(if (transitionBackgroundActive) Modifier else Modifier.background(nowPlayingBackground))
-    .draggable(
-    orientation = Orientation.Vertical,
-    enabled = lyricsPagerState.currentPage == 0,
-    state = rememberDraggableState { delta ->
-        val next = (dragOffset.value + delta).coerceAtLeast(0f)
-        dragScope.launch { dragOffset.snapTo(next) }
-    },
-    onDragStarted = { isInteractingWithSheet = true },
-    onDragStopped = { velocity ->
-        isInteractingWithSheet = false
-        if (dragOffset.value > dismissThresholdPx || velocity > 2000f) dismissWithAnimation()
-        else dragScope.launch { dragOffset.animateTo(0f, animationSpec = enterSpring) }
-    }
-)
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = sheetContentAlpha }
+            .then(
+                if (transitionCoordinator?.isBackgroundOverlayActive == true) Modifier
+                else Modifier.background(nowPlayingBackground),
+            ),
     ) {
         Box(Modifier.fillMaxSize()) {
         val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
@@ -275,7 +227,7 @@ onDismiss: () -> Unit,
                     lyricsLabel = strings.lyrics,
                     selectedColor = Color.White,
                     unselectedColor = Color.Gray,
-                    onPageSelected = { selected -> dragScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
+                    onPageSelected = { selected -> coroutineScope.launch { lyricsPagerState.animateScrollToPage(selected) } },
                 )
                 HorizontalPager(
                     state = lyricsPagerState,
@@ -308,17 +260,18 @@ onDismiss: () -> Unit,
                                         modifier = Modifier.fillMaxWidth().height(artHeight),
                                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                                         placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        coverCornerRadius = NowPlayingCoverCornerRadius,
                                         currentCoverModifier = Modifier.nowPlayingTransitionTarget(
                                             NowPlayingTransitionElement.Cover,
-                                            cornerRadius = 24.dp,
+                                            cornerRadius = NowPlayingCoverCornerRadius,
                                         ),
                                     )
                                 } else {
                                     Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                                         Box(
-                                            Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                            Modifier.size(artHeight).clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
                                                 .background(MaterialTheme.colorScheme.secondaryContainer)
-                                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
+                                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
@@ -516,17 +469,18 @@ private fun M3LandscapeContent(
                         modifier = Modifier.fillMaxWidth().height(artHeight),
                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
                         placeholderContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        coverCornerRadius = NowPlayingCoverCornerRadius,
                         currentCoverModifier = Modifier.nowPlayingTransitionTarget(
                             NowPlayingTransitionElement.Cover,
-                            cornerRadius = 24.dp,
+                            cornerRadius = NowPlayingCoverCornerRadius,
                         ),
                     )
                 } else {
                     Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                         Box(
-                            Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                            Modifier.size(artHeight).clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
                                 .background(MaterialTheme.colorScheme.secondaryContainer)
-                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, 24.dp),
+                                .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Filled.MusicNote, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(48.dp))
