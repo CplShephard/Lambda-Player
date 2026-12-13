@@ -104,6 +104,7 @@ dependencies {
     implementation("top.yukonga.miuix.kmp:miuix-icons:0.9.3")
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.3")
     implementation("top.yukonga.miuix.kmp:miuix-shader-android:0.9.3")
+    implementation("com.github.skydoves:cloudy:0.7.1")
 
     implementation("top.yukonga.miuix.kmp:miuix-squircle:0.9.3")
     // Navigation engine used by InstallerX Revived (NavDisplay, NavTransition, predictive back).

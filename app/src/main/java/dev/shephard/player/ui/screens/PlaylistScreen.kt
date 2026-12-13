@@ -984,7 +984,6 @@ private fun PlaylistListCard(
             .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = RoundedCornerShape(20.dp), onLongClick = onLongClick, pressHoldDurationMs = 460) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-            .libraryItemOutline(true, RoundedCornerShape(20.dp))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1086,7 +1085,6 @@ private fun PlaylistGridCard(
             .miuixWidgetClick(pressScale = 0.94f, maxTiltDegrees = 7f, shape = cardShape, onLongClick = onLongClick, pressHoldDurationMs = 460) { onClick() }
             .clip(RoundedCornerShape(20.dp))
             .background(MiuixAppTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
-            .libraryItemOutline(true, cardShape)
             .padding(12.dp)
     ) {
         Box(

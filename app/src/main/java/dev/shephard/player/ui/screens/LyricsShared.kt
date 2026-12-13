@@ -65,9 +65,9 @@ fun SyncedLyricText(
     )
 }
 
-fun lyricLineLayoutStyle(base: TextStyle): TextStyle = base.copy(
-    fontSize = 27.sp,
-    lineHeight = 36.sp,
+fun lyricLineLayoutStyle(base: TextStyle, enlarge: Boolean = false): TextStyle = base.copy(
+    fontSize = if (enlarge) 29.sp else 27.sp,
+    lineHeight = if (enlarge) 39.sp else 36.sp,
     fontWeight = FontWeight.Bold,
     textAlign = TextAlign.Left,
 )

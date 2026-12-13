@@ -54,6 +54,9 @@ fun AnimatedPlaybackControls(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    previousModifier: Modifier = Modifier,
+    playPauseModifier: Modifier = Modifier,
+    nextModifier: Modifier = Modifier,
     height: Dp = 90.dp,
     baseWeight: Float = 1f,
     expansionWeight: Float = 1.1f,
@@ -156,6 +159,7 @@ fun AnimatedPlaybackControls(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(colorPreviousButton)
+                    .then(previousModifier)
                     .clickable {
                         lastClicked = PlaybackButtonType.PREVIOUS
                         onPrevious()
@@ -184,6 +188,7 @@ fun AnimatedPlaybackControls(
                         shape = RoundedCornerShape(playCorner)
                     }
                     .background(colorPlayPause)
+                    .then(playPauseModifier)
                     .clickable {
                         lastClicked = PlaybackButtonType.PLAY_PAUSE
                         playPauseVisualState = !playPauseVisualState
@@ -207,6 +212,7 @@ fun AnimatedPlaybackControls(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(colorNextButton)
+                    .then(nextModifier)
                     .clickable {
                         lastClicked = PlaybackButtonType.NEXT
                         onNext()
