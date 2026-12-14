@@ -177,9 +177,6 @@ onDismiss: () -> Unit,
     val isRemixed by playerViewModel.isRemixed.collectAsState()
     val navigationDirection by playerViewModel.navigationDirection.collectAsState()
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
-    val carouselContext = androidx.compose.ui.platform.LocalContext.current
-    val carouselPrefs = remember(carouselContext) { dev.shephard.player.player.PreferencesManager(carouselContext) }
-    val carouselStyle by carouselPrefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
     val strings = LocalStrings.current
     val nowPlayingBackground = MaterialTheme.colorScheme.surface
 
@@ -271,7 +268,6 @@ onDismiss: () -> Unit,
             state = state,
             navigationDirection = navigationDirection,
             pendingCarouselIndex = pendingCarouselIndex,
-            carouselStyle = carouselStyle,
             onShowQueueChange = { showQueue = it },
             onShowAddToPlaylistChange = { showAddToPlaylist = it },
             strings = strings,
@@ -303,15 +299,11 @@ onDismiss: () -> Unit,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
                 ) {
-                    val pageFraction = when (carouselStyle) {
-                        dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                        else -> 1f
-                    }
-                    val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
+                    val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
                     if (state.queue.isNotEmpty()) {
                         dev.shephard.player.ui.components.AlbumCarousel(
                         queue = state.queue, currentIndex = state.currentQueueIndex,
-                        requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying, carouselStyle = carouselStyle,
+                        requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
                         onSongSelected = playerViewModel::playQueueItemAbsolute,
                         modifier = Modifier.fillMaxWidth().height(artHeight),
                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -461,7 +453,6 @@ private fun M3LandscapeContent(
     state: dev.shephard.player.player.PlayerUiState,
     navigationDirection: Int,
     pendingCarouselIndex: Int?,
-    carouselStyle: String,
     onShowQueueChange: (Boolean) -> Unit,
     onShowAddToPlaylistChange: (Boolean) -> Unit,
     strings: dev.shephard.player.ui.i18n.Strings,
@@ -498,15 +489,11 @@ private fun M3LandscapeContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val pageFraction = when (carouselStyle) {
-                    dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                    else -> 1f
-                }
-                val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
+                val artHeight = minOf(maxWidth, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                 if (state.queue.isNotEmpty()) {
                     dev.shephard.player.ui.components.AlbumCarousel(
                         queue = state.queue, currentIndex = state.currentQueueIndex,
-                        requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying, carouselStyle = carouselStyle,
+                        requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
                         onSongSelected = playerViewModel::playQueueItemAbsolute,
                         modifier = Modifier.fillMaxWidth().height(artHeight),
                         placeholderColor = MaterialTheme.colorScheme.secondaryContainer,

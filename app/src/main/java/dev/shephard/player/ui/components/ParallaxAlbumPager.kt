@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
@@ -27,32 +26,24 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirstOrNull
 import androidx.compose.ui.util.lerp
-import dev.shephard.player.player.CarouselStyle
 
 /**
  * Album-art pager with the Material 3 parallax carousel effect: pages crossing the edge of the
  * carousel are clipped to a rounded mask and their content slides at a slower rate.
  *
- * [carouselStyle] picks the page width: [CarouselStyle.NO_PEEK] fills the carousel,
- * [CarouselStyle.ONE_PEEK] leaves the next page peeking at the end (or uses [pageWidthOverride]
- * to preserve the focused cover size), and [CarouselStyle.TWO_PEEK] centres a smaller page between
- * both neighbours. Each page is as tall as it is wide when the caller sizes the carousel height to
- * match. In RTL the pages run right to left and the mask follows.
+ * Every page fills the carousel, keeping a single full-size cover visible. In RTL the pages run
+ * right to left and the mask follows.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParallaxAlbumPager(
     state: PagerState,
-    carouselStyle: String,
-    carouselWidth: Dp,
     modifier: Modifier = Modifier,
-    pageWidthOverride: Dp? = null,
     itemSpacing: Dp = 0.dp,
     itemCornerRadius: Dp = 16.dp,
     itemKey: ((page: Int) -> Any)? = null,
     content: @Composable (page: Int) -> Unit,
 ) {
-    val layout = parallaxPageLayout(carouselStyle, carouselWidth, pageWidthOverride)
     val layoutDirection = LocalLayoutDirection.current
     val parallaxState = remember(state, layoutDirection) {
         PagerParallaxScrollEffectState(state, isRtl = layoutDirection == LayoutDirection.Rtl)
@@ -62,8 +53,7 @@ fun ParallaxAlbumPager(
     HorizontalPager(
         state = state,
         modifier = modifier.semantics { role = Role.Carousel },
-        contentPadding = PaddingValues(horizontal = layout.sidePadding),
-        pageSize = layout.pageWidth?.let { PageSize.Fixed(it) } ?: PageSize.Fill,
+        contentPadding = PaddingValues(0.dp),
         pageSpacing = itemSpacing,
         beyondViewportPageCount = 1,
         flingBehavior = PagerDefaults.flingBehavior(
@@ -81,28 +71,6 @@ fun ParallaxAlbumPager(
         }
     }
 }
-
-/** Page width and the padding on each side; a null [pageWidth] means pages fill the carousel. */
-internal data class ParallaxPageLayout(val pageWidth: Dp?, val sidePadding: Dp)
-
-/**
- * [CarouselStyle.NO_PEEK] pages fill the carousel, [CarouselStyle.ONE_PEEK] pages default to 80%
- * and leave the next one peeking at the end (or use an explicit full-size page width), and
- * [CarouselStyle.TWO_PEEK] centres a 60% page between both neighbours.
- */
-internal fun parallaxPageLayout(
-    carouselStyle: String,
-    carouselWidth: Dp,
-    pageWidthOverride: Dp? = null,
-): ParallaxPageLayout =
-    when (carouselStyle) {
-        CarouselStyle.NO_PEEK -> ParallaxPageLayout(pageWidth = null, sidePadding = 0.dp)
-        CarouselStyle.TWO_PEEK -> ParallaxPageLayout(
-            pageWidth = carouselWidth * 0.6f,
-            sidePadding = carouselWidth * 0.2f
-        )
-        else -> ParallaxPageLayout(pageWidth = pageWidthOverride ?: carouselWidth * 0.8f, sidePadding = 0.dp)
-    }
 
 /**
  * Feeds [carouselParallaxScrollEffect] from a [PagerState], which Material 3 has no state for.

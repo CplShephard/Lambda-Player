@@ -144,8 +144,6 @@ onDismiss: () -> Unit
             ImagePersistence.isAnimatedCover(context, uri)
         } ?: false
     }
-    val carouselPrefs = remember(context) { PreferencesManager(context) }
-    val carouselStyle by carouselPrefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
@@ -294,7 +292,6 @@ onDismiss: () -> Unit
             track = track,
             navigationDirection = navigationDirection,
             pendingCarouselIndex = pendingCarouselIndex,
-            carouselStyle = carouselStyle,
             strings = strings,
             onShowQueueChange = { showQueue = it },
             onShowPlaylistsChange = { showPlaylists = it },
@@ -335,15 +332,11 @@ onDismiss: () -> Unit
 
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                        val pageFraction = when (carouselStyle) {
-                            dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                            else -> 1f
-                        }
-                        val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
+                        val artHeight = minOf(maxWidth, configuration.screenHeightDp.dp * .42f)
                         if (state.queue.isNotEmpty()) {
                             dev.shephard.player.ui.components.AlbumCarousel(
                             queue = state.queue, currentIndex = state.currentQueueIndex,
-                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying, carouselStyle = carouselStyle,
+                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying,
                             onSongSelected = playerViewModel::playQueueItemAbsolute,
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
@@ -534,7 +527,6 @@ private fun MiuixLandscapeContent(
     track: AudioTrack?,
     navigationDirection: Int,
     pendingCarouselIndex: Int?,
-    carouselStyle: String,
     strings: dev.shephard.player.ui.i18n.Strings,
     onShowQueueChange: (Boolean) -> Unit,
     onShowPlaylistsChange: (Boolean) -> Unit,
@@ -586,18 +578,13 @@ private fun MiuixLandscapeContent(
             }
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    val pageFraction = when (carouselStyle) {
-                        dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
-                        else -> 1f
-                    }
-                    val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
+                    val artHeight = minOf(maxWidth, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                     if (state.queue.isNotEmpty()) {
                         dev.shephard.player.ui.components.AlbumCarousel(
                             queue = state.queue,
                             currentIndex = state.currentQueueIndex,
                             requestedIndex = pendingCarouselIndex,
                             isPlaying = state.isPlaying,
-                            carouselStyle = carouselStyle,
                             onSongSelected = playerViewModel::playQueueItemAbsolute,
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
