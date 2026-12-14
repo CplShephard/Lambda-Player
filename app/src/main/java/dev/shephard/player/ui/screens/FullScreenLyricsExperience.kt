@@ -28,6 +28,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -97,13 +99,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.shephard.player.player.LyricsSearchResult
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.SyncedLyricLine
-import androidx.compose.runtime.snapshotFlow
 import dev.shephard.player.ui.i18n.LocalStrings
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import kotlinx.coroutines.Dispatchers
@@ -122,6 +124,9 @@ fun FullScreenLyricsExperience(
     playerViewModel: PlayerViewModel,
     useMiuix: Boolean,
     modifier: Modifier = Modifier,
+    contentTopInset: Dp = 0.dp,
+    contentBottomInset: Dp = 0.dp,
+    onUserInteraction: () -> Unit = {},
 ) {
     val strings = LocalStrings.current
     val state by playerViewModel.uiState.collectAsState()
@@ -243,8 +248,11 @@ fun FullScreenLyricsExperience(
             playerViewModel.clearLyricsSearch()
         }
     }
-    LaunchedEffect(activeIndex, autoScroll, showSearch, showSettings, isEditing, track?.id) {
+    LaunchedEffect(activeIndex, autoScroll, showSearch, showSettings, isEditing, track?.id, contentTopInset, contentBottomInset) {
         if (autoScroll && !showSearch && !isEditing && synced.isNotEmpty() && activeIndex >= 0) {
+            while (lyricsListState.layoutInfo.viewportSize.height == 0) {
+                withFrameNanos { }
+            }
             val layoutInfo = lyricsListState.layoutInfo
             val viewportHeight = layoutInfo.viewportSize.height
             val targetIndex = activeIndex.coerceIn(synced.indices)
@@ -272,6 +280,11 @@ fun FullScreenLyricsExperience(
             } else {
                 lyricsListState.animateScrollToItem(index = targetIndex, scrollOffset = -desiredOffset.toInt())
             }
+        }
+    }
+    LaunchedEffect(lyricsListState) {
+        lyricsListState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) onUserInteraction()
         }
     }
 
@@ -307,15 +320,22 @@ fun FullScreenLyricsExperience(
             modifier = modifier
                 .fillMaxSize()
                 .background(lyricsBackground)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onUserInteraction,
+                )
                 .padding(horizontal = 16.dp)
+                .padding(top = contentTopInset, bottom = contentBottomInset)
         ) {
                 LyricsHeader(
                 title = strings.lyrics,
                 subtitle = track?.let { "${it.title} · ${it.artist}" }.orEmpty(),
                 titleStyle = titleStyle,
                 bodyStyle = textStyle,
-                onOptions = { showOptions = true },
+                onOptions = { onUserInteraction(); showOptions = true },
                 onSaveEdit = if (isEditing) ({
+                    onUserInteraction()
                     if (editText != editSource) playerViewModel.setManualLyricsText(editText)
                     isEditing = false
                 }) else null,
@@ -570,7 +590,10 @@ fun FullScreenLyricsExperience(
                                 Column(
                                     modifier = Modifier.fillMaxWidth()
                                         .clip(RoundedCornerShape(18.dp))
-                                        .clickable { playerViewModel.seekTo((line.timeMs + syncOffsetMs).coerceAtLeast(0)) }
+                                        .clickable {
+                                            onUserInteraction()
+                                            playerViewModel.seekTo((line.timeMs + syncOffsetMs).coerceAtLeast(0))
+                                        }
                                         .graphicsLayer {
                                             val scale = LyricInactiveScale + (1f - LyricInactiveScale) * activeAmount
                                             scaleX = scale
