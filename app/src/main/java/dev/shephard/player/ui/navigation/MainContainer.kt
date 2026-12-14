@@ -4,9 +4,6 @@ package dev.shephard.player.ui.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -41,7 +38,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import dev.shephard.player.ui.util.OverlayBackState
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -76,9 +72,7 @@ fun MainContainer(
     ) {
         val backStack = remember { mutableStateListOf<NavKey>(MainRoute) }
         val coverTransitionCoordinator = remember { CoverTransitionCoordinator() }
-        val nowPlayingTransitionCoordinator = remember { NowPlayingTransitionCoordinator() }
         var showNowPlaying by remember { mutableStateOf(false) }
-        val playerState by playerViewModel.uiState.collectAsState()
 
         val pagerState = rememberPagerState(
             initialPage = initialLastMainPage.coerceIn(0, bottomNavDestinations.size - 1),
@@ -107,19 +101,7 @@ fun MainContainer(
                 .distinctUntilChanged()
         }.collectAsState(initial = false)
 
-        val openNowPlaying: () -> Unit = {
-            if (!showNowPlaying) {
-                nowPlayingTransitionCoordinator.startOpening(
-                    if (useMiuix) NowPlayingTransitionStyle.Miuix else NowPlayingTransitionStyle.M3,
-                )
-                showNowPlaying = true
-            }
-        }
-        val closeNowPlaying: () -> Unit = {
-            if (showNowPlaying && !nowPlayingTransitionCoordinator.startClosing { showNowPlaying = false }) {
-                showNowPlaying = false
-            }
-        }
+        val openNowPlaying: () -> Unit = { showNowPlaying = true }
 
         LaunchedEffect(initialAudioUri) {
             if (initialAudioUri != null) {
@@ -134,7 +116,7 @@ fun MainContainer(
                 (showNowPlaying || (!submenuOpen && mainPagerState.selectedPage != 0))
         ) {
             when {
-                showNowPlaying -> closeNowPlaying()
+                showNowPlaying -> showNowPlaying = false
                 else -> mainPagerState.animateToPage(0)
             }
         }
@@ -145,10 +127,7 @@ fun MainContainer(
             MaterialTheme.colorScheme.surfaceContainer
         }
 
-        CompositionLocalProvider(
-            LocalCoverTransitionCoordinator provides coverTransitionCoordinator,
-            LocalNowPlayingTransitionCoordinator provides nowPlayingTransitionCoordinator,
-        ) {
+        CompositionLocalProvider(LocalCoverTransitionCoordinator provides coverTransitionCoordinator) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -177,14 +156,6 @@ fun MainContainer(
                 )
             }
 
-            NowPlayingTransitionDriver(nowPlayingTransitionCoordinator)
-            NowPlayingTransitionBackground(
-                coordinator = nowPlayingTransitionCoordinator,
-                useMiuix = useMiuix,
-                state = playerState,
-                modifier = Modifier.fillMaxSize(),
-            )
-
             AnimatedVisibility(
                 visible = showNowPlaying,
                 enter = androidx.compose.animation.EnterTransition.None,
@@ -194,19 +165,15 @@ fun MainContainer(
                 if (useMiuix) {
                     NowPlayingSheet(
                         playerViewModel = playerViewModel,
-                        onDismiss = closeNowPlaying,
+                        onDismiss = { showNowPlaying = false },
                     )
                 } else {
                     M3NowPlayingSheet(
                         playerViewModel = playerViewModel,
-                        onDismiss = closeNowPlaying,
+                        onDismiss = { showNowPlaying = false },
                     )
                 }
             }
-            NowPlayingTransitionElements(
-                coordinator = nowPlayingTransitionCoordinator,
-                modifier = Modifier.fillMaxSize(),
-            )
             CoverTransitionOverlay(coverTransitionCoordinator)
         }
         }

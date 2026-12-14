@@ -58,6 +58,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
@@ -118,6 +119,8 @@ import kotlin.math.min
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun FullScreenLyricsExperience(
@@ -127,6 +130,7 @@ fun FullScreenLyricsExperience(
     contentTopInset: Dp = 0.dp,
     contentBottomInset: Dp = 0.dp,
     onUserInteraction: () -> Unit = {},
+    onDismiss: (() -> Unit)? = null,
 ) {
     val strings = LocalStrings.current
     val state by playerViewModel.uiState.collectAsState()
@@ -315,9 +319,10 @@ fun FullScreenLyricsExperience(
         }
     }
 
-    CompositionLocalProvider(LocalLyricsForeground provides lyricsForeground) {
+    val renderLyrics: @Composable (Modifier) -> Unit = { contentModifier ->
+        CompositionLocalProvider(LocalLyricsForeground provides lyricsForeground) {
         Column(
-            modifier = modifier
+            modifier = contentModifier
                 .fillMaxSize()
                 .background(lyricsBackground)
                 .clickable(
@@ -326,6 +331,7 @@ fun FullScreenLyricsExperience(
                     onClick = onUserInteraction,
                 )
                 .padding(horizontal = 16.dp)
+                .then(if (onDismiss != null) Modifier.statusBarsPadding().navigationBarsPadding() else Modifier)
                 .padding(top = contentTopInset, bottom = contentBottomInset)
         ) {
                 LyricsHeader(
@@ -333,6 +339,7 @@ fun FullScreenLyricsExperience(
                 subtitle = track?.let { "${it.title} · ${it.artist}" }.orEmpty(),
                 titleStyle = titleStyle,
                 bodyStyle = textStyle,
+                onClose = onDismiss,
                 onOptions = { onUserInteraction(); showOptions = true },
                 onSaveEdit = if (isEditing) ({
                     onUserInteraction()
@@ -707,7 +714,21 @@ fun FullScreenLyricsExperience(
                 )
             }
         }
+        }
+    }
 
+    if (onDismiss != null) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            renderLyrics(Modifier)
+        }
+    } else {
+        renderLyrics(modifier)
     }
 }
 
@@ -717,11 +738,13 @@ private fun LyricsHeader(
     subtitle: String,
     titleStyle: TextStyle,
     bodyStyle: TextStyle,
+    onClose: (() -> Unit)?,
     onOptions: () -> Unit,
     onSaveEdit: (() -> Unit)?,
     strings: dev.shephard.player.ui.i18n.Strings,
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onClose != null) LyricsIconButton(Icons.AutoMirrored.Filled.ArrowBack, strings.cancel, onClose)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             BasicText(title, style = titleStyle.copy(color = LocalLyricsForeground.current, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicText(subtitle, style = bodyStyle.copy(color = LocalLyricsForeground.current.copy(alpha = .7f), fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)

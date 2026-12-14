@@ -788,7 +788,6 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
-                enableNowPlayingTransition = true,
             )
         } else {
             M3MiniPlayer(
@@ -800,7 +799,6 @@ private fun MiniPlayerHost(
                 onPreviousClick = { playerViewModel.skipToPrevious() },
                 onSeekPreview = playerViewModel::onSeekPreview,
                 onSeekCommit = playerViewModel::onSeekCommit,
-                enableNowPlayingTransition = true,
             )
         }
     }
