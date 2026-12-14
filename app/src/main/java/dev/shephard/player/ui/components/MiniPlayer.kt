@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,9 +56,6 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import dev.shephard.player.ui.i18n.LocalStrings
-import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
-import dev.shephard.player.ui.navigation.nowPlayingTransitionBackgroundSource
-import dev.shephard.player.ui.navigation.nowPlayingTransitionSource
 
 @Composable
 fun MiniPlayer(
@@ -71,7 +69,6 @@ fun MiniPlayer(
     onSeekCommit: (Long) -> Unit = {},
     /** Larger pop-up variant used inside playlist detail screens. */
     large: Boolean = false,
-    enableNowPlayingTransition: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val track = state.currentTrack ?: return
@@ -91,7 +88,6 @@ fun MiniPlayer(
     // a dark surface means a dark theme, so the bar is white.
     val isLightSurface = MiuixAppTheme.colorScheme.surfaceVariant.luminance() > 0.5f
     val progressActive = if (isLightSurface) Color.Black else Color.White
-    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
 
     Column(
         modifier = modifier
@@ -130,10 +126,11 @@ fun MiniPlayer(
                     }
                 )
                 .then(
-                    if (enableNowPlayingTransition) {
-                        Modifier.nowPlayingTransitionBackgroundSource(
-                            color = solidColor,
-                            cornerRadius = 14.dp,
+                    if (liquidGlassEnabled && blurActive) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = 0.12f),
+                            shape = miniPlayerShape,
                         )
                     } else Modifier
                 )
@@ -169,22 +166,7 @@ fun MiniPlayer(
                             modifier = Modifier
                                 .size(artSize)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(MiuixAppTheme.colorScheme.background)
-                                .then(
-                                    if (enableNowPlayingTransition) {
-                                        Modifier.nowPlayingTransitionSource(
-                                            element = NowPlayingTransitionElement.Cover,
-                                            cornerRadius = 8.dp,
-                                        ) { _ ->
-                                            PlayerCoverTransitionSnapshot(
-                                                track = displayTrack,
-                                                placeholderColor = MiuixAppTheme.colorScheme.background,
-                                                placeholderContentColor = MiuixAppTheme.colorScheme.primary,
-                                                useMiuix = true,
-                                            )
-                                        }
-                                    } else Modifier
-                                ),
+                                .background(MiuixAppTheme.colorScheme.background),
                             contentAlignment = Alignment.Center
                         ) {
                             var artLoaded by remember(trackId) { mutableStateOf(false) }
@@ -216,42 +198,14 @@ fun MiniPlayer(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MiuixAppTheme.colorScheme.onBackground,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (enableNowPlayingTransition) {
-                                    Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Title) { transitionProgress ->
-                                        PlayerTextTransitionSnapshot(
-                                            text = displayTrack.title,
-                                            progress = transitionProgress,
-                                            useMiuix = true,
-                                            sourceFontSizeSp = MiuixAppTheme.typography.bodyLarge.fontSize.value,
-                                            targetFontSizeSp = MiuixAppTheme.typography.titleLarge.fontSize.value,
-                                            sourceColor = MiuixAppTheme.colorScheme.onBackground,
-                                            targetColor = Color.White,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                } else Modifier,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = displayTrack.artist,
                                 style = MiuixAppTheme.typography.bodyMedium,
                                 color = MiuixAppTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (enableNowPlayingTransition) {
-                                    Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Artist) { transitionProgress ->
-                                        PlayerTextTransitionSnapshot(
-                                            text = displayTrack.artist,
-                                            progress = transitionProgress,
-                                            useMiuix = true,
-                                            sourceFontSizeSp = MiuixAppTheme.typography.bodyMedium.fontSize.value,
-                                            targetFontSizeSp = MiuixAppTheme.typography.bodyMedium.fontSize.value,
-                                            sourceColor = MiuixAppTheme.colorScheme.onSurfaceVariant,
-                                            targetColor = Color.White.copy(alpha = 0.7f),
-                                            fontWeight = FontWeight.Normal,
-                                        )
-                                    }
-                                } else Modifier,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -261,24 +215,6 @@ fun MiniPlayer(
                     modifier = Modifier
                         .size(buttonSize)
                         .clip(RoundedCornerShape(8.dp))
-                        .then(
-                            if (enableNowPlayingTransition) {
-                                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Previous) { transitionProgress ->
-                                    PlayerTransportTransitionSnapshot(
-                                        element = TransportTransitionElement.Previous,
-                                        isPlaying = state.isPlaying,
-                                        progress = transitionProgress,
-                                        useMiuix = true,
-                                        sourceIconColor = MiuixAppTheme.colorScheme.onBackground,
-                                        targetIconColor = Color.White,
-                                        sourceIconSizeDp = iconSize.value,
-                                        targetIconSizeDp = if (isLandscape) 22f else 36f,
-                                        sourceCornerRadiusDp = 0f,
-                                        targetCornerRadiusDp = 0f,
-                                    )
-                                }
-                            } else Modifier
-                        )
                         .bounceClick(pressScale = 0.92f) { onPreviousClick() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -296,26 +232,7 @@ fun MiniPlayer(
                     playDescription = LocalStrings.current.play,
                     pauseDescription = LocalStrings.current.pause,
                     tint = MiuixAppTheme.colorScheme.onBackground,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .then(
-                            if (enableNowPlayingTransition) {
-                                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.PlayPause) { transitionProgress ->
-                                    PlayerTransportTransitionSnapshot(
-                                        element = TransportTransitionElement.PlayPause,
-                                        isPlaying = state.isPlaying,
-                                        progress = transitionProgress,
-                                        useMiuix = true,
-                                        sourceIconColor = MiuixAppTheme.colorScheme.onBackground,
-                                        targetIconColor = Color.White,
-                                        sourceIconSizeDp = iconSize.value,
-                                        targetIconSizeDp = if (isLandscape) 28f else 40f,
-                                        sourceCornerRadiusDp = 0f,
-                                        targetCornerRadiusDp = 0f,
-                                    )
-                                }
-                            } else Modifier
-                        ),
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)),
                     buttonSize = buttonSize,
                     iconSize = iconSize,
                     pressScale = 0.92f,
@@ -325,24 +242,6 @@ fun MiniPlayer(
                     modifier = Modifier
                         .size(buttonSize)
                         .clip(RoundedCornerShape(8.dp))
-                        .then(
-                            if (enableNowPlayingTransition) {
-                                Modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Next) { transitionProgress ->
-                                    PlayerTransportTransitionSnapshot(
-                                        element = TransportTransitionElement.Next,
-                                        isPlaying = state.isPlaying,
-                                        progress = transitionProgress,
-                                        useMiuix = true,
-                                        sourceIconColor = MiuixAppTheme.colorScheme.onBackground,
-                                        targetIconColor = Color.White,
-                                        sourceIconSizeDp = iconSize.value,
-                                        targetIconSizeDp = if (isLandscape) 22f else 36f,
-                                        sourceCornerRadiusDp = 0f,
-                                        targetCornerRadiusDp = 0f,
-                                    )
-                                }
-                            } else Modifier
-                        )
                         .bounceClick(pressScale = 0.92f) { onNextClick() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -362,15 +261,11 @@ fun MiniPlayer(
                 inactiveColor = progressActive.copy(alpha = 0.25f),
                 onSeekPreview = onSeekPreview,
                 onSeekCommit = onSeekCommit,
-                enableNowPlayingTransition = enableNowPlayingTransition,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    // Give the seek bar the same short lower row as the M3 mini-player.
-                    .height(16.dp)
-                    // Keep the track inset from the card edge and slightly above its bottom.
+                    // Inset from the card edges so the bar is a little narrower than the pop-up.
                     .padding(horizontal = 12.dp)
-                    .padding(bottom = 4.dp)
             )
         }
     }
@@ -384,7 +279,6 @@ private fun MiniPlayerProgressBar(
     inactiveColor: Color,
     onSeekPreview: (Long) -> Unit,
     onSeekCommit: (Long) -> Unit,
-    enableNowPlayingTransition: Boolean,
     modifier: Modifier = Modifier
 ) {
     val progress by progressFlow.collectAsState()
@@ -394,22 +288,6 @@ private fun MiniPlayerProgressBar(
         isPlaying = isPlaying,
     )
     val duration = progress.durationMs
-    val progressModifier = if (enableNowPlayingTransition) {
-        modifier.nowPlayingTransitionSource(NowPlayingTransitionElement.Progress) { transitionProgress ->
-            PlayerProgressTransitionSnapshot(
-                fraction = smooth,
-                progress = transitionProgress,
-                useM3Wave = false,
-                isPlaying = isPlaying,
-                sourceActiveColor = activeColor,
-                targetActiveColor = Color.White,
-                sourceTrackColor = inactiveColor,
-                targetTrackColor = Color.White.copy(alpha = 0.3f),
-                sourceStrokeDp = 6f,
-                targetStrokeDp = 6f,
-            )
-        }
-    } else modifier
     MinimalSeekBar(
         progress = smooth,
         onSeekPreview = { fraction ->
@@ -418,11 +296,10 @@ private fun MiniPlayerProgressBar(
         onSeekFinished = { fraction ->
             if (duration > 0L) onSeekCommit((fraction * duration).toLong())
         },
-        modifier = progressModifier,
+        modifier = modifier,
         trackHeight = 6.dp,
         thumbRadius = 0.dp,
         activeColor = activeColor,
         inactiveColor = inactiveColor,
-        seekEnabled = false,
     )
 }

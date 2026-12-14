@@ -23,12 +23,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.ImageRequest
 import dev.shephard.player.data.AudioTrack
+import dev.shephard.player.player.CarouselStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -46,12 +46,11 @@ fun AlbumCarousel(
     currentIndex: Int,
     requestedIndex: Int?,
     isPlaying: Boolean,
+    carouselStyle: String,
     onSongSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     placeholderColor: Color = Color.DarkGray,
     placeholderContentColor: Color = Color.White,
-    currentCoverModifier: Modifier = Modifier,
-    coverCornerRadius: Dp = 24.dp,
 ) {
     if (queue.isEmpty()) return
     val actualIndex = currentIndex.coerceIn(queue.indices)
@@ -132,12 +131,21 @@ fun AlbumCarousel(
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "albumCarouselPausedScale",
     )
-    Box(modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }) {
+    BoxWithConstraints(modifier = modifier.graphicsLayer { scaleX = artScale; scaleY = artScale }) {
+        val effectiveCarouselStyle = if (pagerState.pageCount == 1) CarouselStyle.NO_PEEK else carouselStyle
+        // In one-neighbour mode, keep the focused artwork at the same size as full-cover mode;
+        // the unused horizontal area (when height-constrained) reveals the following page.
+        val onePeekPageWidth = if (effectiveCarouselStyle == CarouselStyle.ONE_PEEK) {
+            minOf(maxWidth, maxHeight)
+        } else null
         ParallaxAlbumPager(
             state = pagerState,
             modifier = Modifier.fillMaxSize(),
+            pageWidthOverride = onePeekPageWidth,
             itemSpacing = 8.dp,
-            itemCornerRadius = coverCornerRadius,
+            itemCornerRadius = 24.dp,
+            carouselStyle = effectiveCarouselStyle,
+            carouselWidth = maxWidth,
             itemKey = { index ->
                 val track = queue.getOrNull(index)
                 if (index == actualIndex && track != null && track.id in duplicateIds)
@@ -150,9 +158,8 @@ fun AlbumCarousel(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.aspectRatio(1f)
-                        .clip(RoundedCornerShape(coverCornerRadius))
-                        .background(placeholderColor)
-                        .then(if (isFocused) currentCoverModifier else Modifier),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(placeholderColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     var loaded by remember(track.albumArtUri) { mutableStateOf(false) }

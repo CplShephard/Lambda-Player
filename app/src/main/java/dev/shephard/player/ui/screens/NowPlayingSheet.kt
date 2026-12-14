@@ -4,15 +4,25 @@ package dev.shephard.player.ui.screens
 
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,19 +30,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -43,7 +51,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -54,8 +67,6 @@ import dev.shephard.player.ui.miuix.ExperimentalMaterial3Api
 import dev.shephard.player.ui.miuix.Icon
 import dev.shephard.player.ui.miuix.MiuixAppTheme
 import dev.shephard.player.ui.components.MiuixDrawer
-import dev.shephard.player.ui.components.MiuixNowPlayingBackground
-import dev.shephard.player.ui.components.NowPlayingPageIndicator
 import dev.shephard.player.ui.components.MiuixDrawerDefaults
 import dev.shephard.player.ui.components.QueueRemoveButton
 import dev.shephard.player.ui.miuix.Text
@@ -64,7 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,11 +86,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,25 +104,23 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import dev.shephard.player.data.AudioTrack
+import dev.shephard.player.player.ImagePersistence
 import dev.shephard.player.data.formattedDuration
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.RepeatMode
 import dev.shephard.player.ui.components.BouncyIconButton
+import dev.shephard.player.ui.glass.LocalBlurEnabled
 import dev.shephard.player.ui.components.MinimalSeekBar
 import dev.shephard.player.ui.components.MiuixPlayPauseButton
+import dev.shephard.player.ui.components.rememberStaticArtwork
 import dev.shephard.player.ui.components.bounceClick
 import dev.shephard.player.ui.components.overScrollVertical
 import dev.shephard.player.ui.i18n.LocalStrings
-import dev.shephard.player.ui.navigation.LocalNowPlayingTransitionCoordinator
-import dev.shephard.player.ui.navigation.NowPlayingTransitionElement
-import dev.shephard.player.ui.navigation.NowPlayingCoverCornerRadius
-import dev.shephard.player.ui.navigation.nowPlayingTransitionBackgroundVisibility
-import dev.shephard.player.ui.navigation.nowPlayingTransitionFade
-import dev.shephard.player.ui.navigation.nowPlayingTransitionTarget
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -114,99 +128,396 @@ import org.json.JSONArray
 @Composable
 fun NowPlayingSheet(
 playerViewModel: PlayerViewModel = viewModel(),
+collapsedBounds: androidx.compose.ui.geometry.Rect? = null,
 onDismiss: () -> Unit
 ) {
     val state by playerViewModel.uiState.collectAsState()
     val navigationDirection by playerViewModel.navigationDirection.collectAsState()
     val pendingCarouselIndex by playerViewModel.pendingCarouselIndex.collectAsState()
+    val context = LocalContext.current
     val track = state.currentTrack
     val strings = LocalStrings.current
-    val transitionCoordinator = LocalNowPlayingTransitionCoordinator.current
-    val sheetContentAlpha = transitionCoordinator?.sheetContentAlpha ?: 1f
+    val nowPlayingLiquidGlassOn = LocalBlurEnabled.current
+    // Detect gif/mp4 cover (override coverUri or track uri) for miuix handling
+    val isAnimatedCover = remember(track?.albumArtUri) {
+        track?.albumArtUri?.let { uri ->
+            ImagePersistence.isAnimatedCover(context, uri)
+        } ?: false
+    }
+    val carouselPrefs = remember(context) { PreferencesManager(context) }
+    val carouselStyle by carouselPrefs.carouselStyle.collectAsState(initial = dev.shephard.player.player.CarouselStyle.NO_PEEK)
 
     var showQueue by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
-    val lyricsPagerState = rememberPagerState(pageCount = { 2 })
+    var showLyrics by remember { mutableStateOf(false) }
 
-    val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
-    var lyricsInteractionEpoch by remember(track?.id) { mutableIntStateOf(0) }
-    val isLyricsMode = isLandscape || lyricsPagerState.currentPage == 1 || lyricsPagerState.targetPage == 1
-    val controlsHidden = rememberLyricsControlsHidden(
-        lyricsMode = isLyricsMode,
-        isPlaying = state.isPlaying,
-        trackId = track?.id,
-        interactionEpoch = lyricsInteractionEpoch,
-        isModalOpen = showQueue || showPlaylists,
-    )
-    val controlsVisible = !controlsHidden
-    val onLyricsInteraction: () -> Unit = { lyricsInteractionEpoch++ }
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 140.dp.toPx() }
 
-    PredictiveBackHandler(enabled = !showQueue && !showPlaylists) { events ->
-        if (lyricsPagerState.currentPage == 1) {
-            // Back from lyrics returns to Now Playing instead of dismissing the player sheet.
-            events.collect { }
-            lyricsPagerState.animateScrollToPage(0)
-        } else {
-            val sharedClose = transitionCoordinator?.startInteractiveClosing() == true
-            try {
-                events.collect { event ->
-                    if (sharedClose) {
-                        transitionCoordinator?.updateInteractiveCloseProgress(event.progress)
-                    }
-                }
-                onDismiss()
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                if (sharedClose) transitionCoordinator?.cancelInteractiveClosing()
-                throw cancelled
-            }
+    val dragOffsetScreenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val dragOffsetInitialHeight = with(density) { dragOffsetScreenHeight.dp.toPx() }
+    val dragOffset = remember { androidx.compose.animation.core.Animatable(dragOffsetInitialHeight) }
+    val dragScope = rememberCoroutineScope()
+
+    var hasEnteredRest by remember { mutableStateOf(false) }
+    val nowPlayingEnterSpring = androidx.compose.animation.core.spring<Float>(
+    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+    stiffness = 180f
+)
+    LaunchedEffect(Unit) {
+        hasEnteredRest = false
+        dragOffset.animateTo(0f, animationSpec = nowPlayingEnterSpring)
+        hasEnteredRest = true
+    }
+
+    val artSlideSpec = androidx.compose.animation.core.tween<androidx.compose.ui.unit.IntOffset>(
+    durationMillis = 260,
+    easing = androidx.compose.animation.core.FastOutSlowInEasing
+)
+    val artFadeSpec = androidx.compose.animation.core.tween<Float>(
+    durationMillis = 180,
+    easing = androidx.compose.animation.core.LinearOutSlowInEasing
+)
+
+    val configuration = LocalConfiguration.current
+    var measuredHeightPx by remember { mutableFloatStateOf(with(density) { configuration.screenHeightDp.dp.toPx() }) }
+    val screenHeightPx = measuredHeightPx
+    // True while a predictive back gesture drags the sheet (rounds the corners like a drag).
+    var isBackGestureActive by remember { mutableStateOf(false) }
+
+    val dismissWithAnimation: () -> Unit = {
+        dragScope.launch {
+            val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
+            val duration = (remaining / screenHeightPx * 220).toLong().coerceIn(120L, 220L)
+            dragOffset.animateTo(
+            targetValue = screenHeightPx,
+            animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = duration.toInt(),
+            easing = androidx.compose.animation.core.FastOutLinearInEasing
+        )
+        )
+            onDismiss()
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = sheetContentAlpha },
-    ) {
-        Box(Modifier.fillMaxSize().nowPlayingTransitionBackgroundVisibility()) {
-            MiuixNowPlayingBackground(
-                track = track,
-                isPlaying = state.isPlaying,
-                modifier = Modifier.fillMaxSize(),
-            )
+    // Same predictive back as the Miuix drawers (WindowBottomSheet): while the back gesture runs
+    // the sheet follows it downwards, releasing slides it off screen, cancelling snaps it back.
+    PredictiveBackHandler(enabled = !showQueue && !showLyrics && !showPlaylists) { events ->
+        isBackGestureActive = true
+        try {
+            events.collect { event ->
+                dragOffset.snapTo(event.progress.coerceIn(0f, 1f) * screenHeightPx)
+            }
+            isBackGestureActive = false
+            dismissWithAnimation()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            isBackGestureActive = false
+            dragScope.launch { dragOffset.animateTo(0f, androidx.compose.animation.core.tween(150)) }
+            throw cancelled
         }
+    }
 
-        Box(Modifier.fillMaxSize()) {
-            if (isLandscape) {
-                MiuixLandscapeContent(
-                    playerViewModel = playerViewModel,
-                    state = state,
-                    track = track,
-                    navigationDirection = navigationDirection,
-                    pendingCarouselIndex = pendingCarouselIndex,
-                    strings = strings,
-                    controlsVisible = controlsVisible,
-                    onLyricsInteraction = onLyricsInteraction,
-                    onShowQueueChange = { showQueue = it },
-                    onShowPlaylistsChange = { showPlaylists = it },
-                )
-            } else {
-                MiuixPortraitNowPlayingContent(
-                    playerViewModel = playerViewModel,
-                    state = state,
-                    navigationDirection = navigationDirection,
-                    pendingCarouselIndex = pendingCarouselIndex,
-                    strings = strings,
-                    lyricsPagerState = lyricsPagerState,
-                    controlsVisible = controlsVisible,
-                    onLyricsInteraction = onLyricsInteraction,
-                    onShowQueueChange = { showQueue = it },
-                    onShowPlaylistsChange = { showPlaylists = it },
-                )
+
+    var isInteractingWithSheet by remember { mutableStateOf(false) }
+    val isFullyExpanded by remember {
+        androidx.compose.runtime.derivedStateOf { hasEnteredRest && !isInteractingWithSheet && !isBackGestureActive && dragOffset.value <= 0.5f }
+    }
+    val sheetCornerRadius by androidx.compose.animation.core.animateDpAsState(
+    targetValue = if (isFullyExpanded) 0.dp else 30.dp,
+    animationSpec = androidx.compose.animation.core.spring(
+    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+),
+    label = "sheetCornerRadius"
+)
+    val sheetShape = androidx.compose.foundation.shape.RoundedCornerShape(sheetCornerRadius)
+
+    Box(
+    modifier = Modifier
+    .fillMaxSize()
+    .onSizeChanged { measuredHeightPx = it.height.toFloat() }
+    .graphicsLayer {
+        val p = (dragOffset.value / screenHeightPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        translationY = dragOffset.value.coerceAtLeast(0f)
+        alpha = (1f - p * .22f).coerceIn(0f, 1f)
+        shape = sheetShape
+        clip = true
+    }
+    .background(MiuixAppTheme.colorScheme.background)
+    .draggable(
+    orientation = Orientation.Vertical,
+    state = rememberDraggableState { delta ->
+        val next = (dragOffset.value + delta).coerceAtLeast(0f)
+        dragScope.launch { dragOffset.snapTo(next) }
+    },
+    onDragStarted = {
+        isInteractingWithSheet = true
+    },
+    onDragStopped = { velocity ->
+        if (dragOffset.value > dismissThresholdPx || velocity > 2500f) {
+            dragScope.launch {
+                val remaining = (screenHeightPx - dragOffset.value).coerceAtLeast(0f)
+                val duration = (remaining / screenHeightPx * 180).toLong().coerceIn(60L, 180L)
+                dragOffset.animateTo(
+                targetValue = screenHeightPx,
+                animationSpec = androidx.compose.animation.core.tween(
+                durationMillis = duration.toInt(),
+                easing = androidx.compose.animation.core.FastOutLinearInEasing
+            )
+            )
+
+                onDismiss()
+            }
+        } else {
+            dragScope.launch {
+                dragOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = androidx.compose.animation.core.spring(
+                dampingRatio = 0.82f,
+                stiffness = 320f
+            )
+            )
+                isInteractingWithSheet = false
             }
         }
+    }
+)
+    ) {
 
+        AmbientGlowBackground(track = track, isPlaying = state.isPlaying, isAnimated = isAnimatedCover)
+
+        val isLandscape = dev.shephard.player.ui.util.isLandscapeWindow()
+        if (isLandscape) {
+            MiuixLandscapeContent(
+            playerViewModel = playerViewModel,
+            state = state,
+            track = track,
+            navigationDirection = navigationDirection,
+            pendingCarouselIndex = pendingCarouselIndex,
+            carouselStyle = carouselStyle,
+            strings = strings,
+            onShowQueueChange = { showQueue = it },
+            onShowPlaylistsChange = { showPlaylists = it },
+        )
+        } else if (!showLyrics) {
+            Column(
+            modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            ) {
+
+                Row(
+                modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, start = 20.dp, end = 20.dp)
+                .pointerInput(Unit) { detectHorizontalDragGestures { _, _ -> } },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(48.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                        text = strings.nowPlaying,
+                        style = MiuixAppTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                        if (state.currentPlaylistName != null) {
+                            Text(
+                            text = state.currentPlaylistName!!,
+                            style = MiuixAppTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                        }
+                    }
+                    Box(modifier = Modifier.size(48.dp))
+                }
+
+                Column(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        val pageFraction = when (carouselStyle) {
+                            dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
+                            else -> 1f
+                        }
+                        val artHeight = minOf(maxWidth * pageFraction, configuration.screenHeightDp.dp * .42f)
+                        if (state.queue.isNotEmpty()) {
+                            dev.shephard.player.ui.components.AlbumCarousel(
+                            queue = state.queue, currentIndex = state.currentQueueIndex,
+                            requestedIndex = pendingCarouselIndex, isPlaying = state.isPlaying, carouselStyle = carouselStyle,
+                            onSongSelected = playerViewModel::playQueueItemAbsolute,
+                            modifier = Modifier.fillMaxWidth().height(artHeight),
+                            placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
+                            placeholderContentColor = MiuixAppTheme.colorScheme.primary,
+                        )
+                        } else {
+                            Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(artHeight).clip(RoundedCornerShape(24.dp)).background(MiuixAppTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.MusicNote, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+                                }
+                            }
+                        }
+                    }
+                    androidx.compose.animation.AnimatedContent(
+                    targetState = track,
+                    transitionSpec = {
+                        val forward = navigationDirection >= 0
+                        (slideInHorizontally(artSlideSpec) { if (forward) it else -it } + fadeIn(artFadeSpec)) togetherWith
+                        (slideOutHorizontally(artSlideSpec) { if (forward) -it else it } + fadeOut(artFadeSpec))
+                    },
+                    label = "nowPlayingMetadata",
+                    ) { current ->
+                        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (current != null) {
+                                Text(current.title, style = MiuixAppTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
+                                Text(current.artist, style = MiuixAppTheme.typography.bodyMedium, color = Color.White.copy(alpha = .7f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
+                                if (current.album.isNotBlank()) Text(current.album, style = MiuixAppTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = .55f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                SeekBarRow(playerViewModel = playerViewModel)
+
+                // M3 layout match: first row = prev/next, pause, shuffle, repeat (same as M3 first row)
+                Row(
+                modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp, start = 20.dp, end = 20.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isRemixed by playerViewModel.isRemixed.collectAsState()
+                    BouncyIconButton(
+                    onClick = { playerViewModel.remixQueue() },
+                    icon = Icons.Filled.Shuffle,
+                    contentDescription = strings.remix,
+                    tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
+                    iconSize = 28.dp
+                )
+                    BouncyIconButton(
+                    onClick = { playerViewModel.skipToPrevious() },
+                    painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
+                    contentDescription = strings.previous,
+                    tint = Color.White,
+                    iconSize = 36.dp
+                )
+
+                    MiuixPlayPauseButton(
+                    isPlaying = state.isPlaying,
+                    onClick = playerViewModel::togglePlayPause,
+                    playDescription = strings.play,
+                    pauseDescription = strings.pause,
+                    tint = Color.White,
+                )
+                    BouncyIconButton(
+                    onClick = { playerViewModel.skipToNext() },
+                    painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
+                    contentDescription = strings.next,
+                    tint = Color.White,
+                    iconSize = 36.dp
+                )
+                    BouncyIconButton(
+                    onClick = { playerViewModel.cycleRepeatMode() },
+                    icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                    contentDescription = strings.repeat,
+                    tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
+                    iconSize = 28.dp
+                )
+                }
+
+                // M3 layout match: second row = addToPlaylist, queue, lyrics with shared background Card
+                val lyricsSheetScope = rememberCoroutineScope()
+                val trackId = track?.id ?: -1L
+                val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+
+                Box(
+                modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(top = 8.dp, bottom = 42.dp),
+                contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                    modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BouncyIconButton(
+                        onClick = { showQueue = true },
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = strings.queue,
+                        tint = Color.White,
+                        iconSize = 28.dp
+                    )
+                        BouncyIconButton(
+                        onClick = { showLyrics = true },
+                        icon = Icons.Filled.Lyrics,
+                        contentDescription = strings.lyrics,
+                        tint = Color.White,
+                        iconSize = 28.dp
+                    )
+                        Box(
+                        modifier = Modifier
+                        .size(48.dp)
+                        .bounceClick {
+                            if (trackId > 0) {
+                                if (isLiked) {
+                                    showPlaylists = true
+                                } else {
+                                    playerViewModel.addToLiked(trackId)
+                                }
+                            }
+                        },
+                        contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.animation.AnimatedContent(
+                            targetState = isLiked,
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                                androidx.compose.animation.scaleIn(
+                                initialScale = 0.45f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = 0.55f,
+                                stiffness = 400f
+                            )
+                            )).togetherWith(
+                                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+                                androidx.compose.animation.scaleOut(targetScale = 1.35f)
+                            )
+                            },
+                            label = "likeMorph"
+                            ) { liked ->
+                                Icon(
+                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
+                                contentDescription = if (liked) "Added" else "Add",
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            }
+                        }
+                    }
+                }
+
+            }
+        }
         if (showQueue) {
             QueueDrawer(playerViewModel = playerViewModel, useMiuix = true, onDismiss = { showQueue = false })
+        }
+
+        if (showLyrics && !isLandscape) {
+            FullScreenLyricsExperience(
+            playerViewModel = playerViewModel,
+            useMiuix = true,
+            onDismiss = { showLyrics = false },
+        )
         }
 
         if (showPlaylists) {
@@ -217,305 +528,14 @@ onDismiss: () -> Unit
 
 
 @Composable
-private fun MiuixPortraitNowPlayingContent(
-    playerViewModel: PlayerViewModel,
-    state: dev.shephard.player.player.PlayerUiState,
-    navigationDirection: Int,
-    pendingCarouselIndex: Int?,
-    strings: dev.shephard.player.ui.i18n.Strings,
-    lyricsPagerState: androidx.compose.foundation.pager.PagerState,
-    controlsVisible: Boolean,
-    onLyricsInteraction: () -> Unit,
-    onShowQueueChange: (Boolean) -> Unit,
-    onShowPlaylistsChange: (Boolean) -> Unit,
-) {
-    val track = state.currentTrack
-    val coroutineScope = rememberCoroutineScope()
-    val lyricsProgress by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (lyricsPagerState.targetPage == 1) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 300f),
-        label = "miuixLyricsHeroMorph",
-    )
-    val lyricsBottomInset by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (controlsVisible) 244.dp else 16.dp,
-        animationSpec = androidx.compose.animation.core.tween(420),
-        label = "miuixLyricsBottomInset",
-    )
-
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        NowPlayingPageIndicator(
-            currentPage = lyricsPagerState.currentPage,
-            nowPlayingLabel = strings.nowPlaying,
-            lyricsLabel = strings.lyrics,
-            selectedColor = Color.White,
-            unselectedColor = Color.Gray,
-            onPageSelected = { selected ->
-                onLyricsInteraction()
-                coroutineScope.launch { lyricsPagerState.animateScrollToPage(selected) }
-            },
-        )
-
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val hero = portraitNowPlayingHeroLayout(maxWidth, maxHeight, lyricsProgress)
-
-            HorizontalPager(
-                state = lyricsPagerState,
-                modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = 0,
-            ) {
-                // Keep swipe-to-switch behavior while the lyric canvas itself fades in place.
-                Box(Modifier.fillMaxSize())
-            }
-
-            androidx.compose.animation.AnimatedVisibility(
-                visible = lyricsPagerState.targetPage == 1,
-                modifier = Modifier.fillMaxSize(),
-                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)),
-                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220)),
-            ) {
-                dev.shephard.player.ui.screens.FullScreenLyricsExperience(
-                    playerViewModel = playerViewModel,
-                    useMiuix = true,
-                    modifier = Modifier.fillMaxSize(),
-                    contentTopInset = hero.lyricsContentTopInset,
-                    contentBottomInset = lyricsBottomInset,
-                    onUserInteraction = onLyricsInteraction,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .offset(x = hero.artworkLeft, y = hero.artworkTop)
-                    .size(hero.artworkSize)
-                    .clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
-                    .clickable {
-                        onLyricsInteraction()
-                        coroutineScope.launch {
-                            lyricsPagerState.animateScrollToPage(if (lyricsPagerState.targetPage == 1) 0 else 1)
-                        }
-                    },
-            ) {
-                if (state.queue.isNotEmpty()) {
-                    dev.shephard.player.ui.components.AlbumCarousel(
-                        queue = state.queue,
-                        currentIndex = state.currentQueueIndex,
-                        requestedIndex = pendingCarouselIndex,
-                        isPlaying = state.isPlaying,
-                        onSongSelected = playerViewModel::playQueueItemAbsolute,
-                        modifier = Modifier.fillMaxSize(),
-                        placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
-                        placeholderContentColor = MiuixAppTheme.colorScheme.primary,
-                        coverCornerRadius = NowPlayingCoverCornerRadius,
-                        currentCoverModifier = Modifier.nowPlayingTransitionTarget(
-                            NowPlayingTransitionElement.Cover,
-                            cornerRadius = NowPlayingCoverCornerRadius,
-                        ),
-                    )
-                } else {
-                    Box(
-                        Modifier.fillMaxSize()
-                            .clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
-                            .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                            .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.MusicNote,
-                            null,
-                            tint = MiuixAppTheme.colorScheme.primary,
-                            modifier = Modifier.size(64.dp),
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .offset(x = hero.metadataLeft, y = hero.metadataTop)
-                    .width(hero.metadataWidth)
-                    .height(hero.metadataHeight),
-            ) {
-                androidx.compose.animation.AnimatedContent(
-                    targetState = track,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { landscapeTrackTransition(navigationDirection) },
-                    label = "miuixPortraitTrackMetadata",
-                ) { current ->
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.Start,
-                    ) {
-                        if (current != null) {
-                            Text(
-                                current.title,
-                                style = MiuixAppTheme.typography.titleLarge.copy(
-                                    fontSize = (24f - 6f * lyricsProgress).sp,
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
-                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Title),
-                            )
-                            Text(
-                                current.artist,
-                                style = MiuixAppTheme.typography.bodyMedium.copy(
-                                    fontSize = (16f - 3f * lyricsProgress).sp,
-                                ),
-                                color = Color.White.copy(alpha = 0.74f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
-                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist),
-                            )
-                            if (current.album.isNotBlank()) {
-                                Text(
-                                    current.album,
-                                    style = MiuixAppTheme.typography.bodySmall.copy(fontSize = (14f - 2f * lyricsProgress).sp),
-                                    color = Color.White.copy(alpha = 0.56f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().graphicsLayer {
-                                        alpha = 1f - lyricsProgress
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            val trackId = track?.id ?: -1L
-            val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-            val isRemixed by playerViewModel.isRemixed.collectAsState()
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                NowPlayingControlTier(controlsVisible, travelDistance = 52.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); onShowQueueChange(true) },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = strings.queue,
-                            tint = Color.White,
-                            iconSize = 22.dp,
-                        )
-                        Box(
-                            modifier = Modifier.nowPlayingTransitionFade().size(48.dp).bounceClick {
-                                onLyricsInteraction()
-                                if (trackId > 0) {
-                                    if (isLiked) onShowPlaylistsChange(true) else playerViewModel.addToLiked(trackId)
-                                }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = isLiked,
-                                transitionSpec = {
-                                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
-                                        androidx.compose.animation.scaleIn(
-                                            initialScale = 0.45f,
-                                            animationSpec = androidx.compose.animation.core.spring(
-                                                dampingRatio = 0.55f,
-                                                stiffness = 400f,
-                                            ),
-                                        )).togetherWith(
-                                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                                            androidx.compose.animation.scaleOut(targetScale = 1.35f),
-                                    )
-                                },
-                                label = "miuixPortraitLikeMorph",
-                            ) { liked ->
-                                Icon(
-                                    imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
-                                    contentDescription = if (liked) strings.likedSongs else strings.addToPlaylist,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                NowPlayingControlTier(controlsVisible, travelDistance = 220.dp, modifier = Modifier.fillMaxWidth()) {
-                    SeekBarRow(
-                        playerViewModel = playerViewModel,
-                        transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
-                        onInteraction = onLyricsInteraction,
-                    )
-                }
-
-                NowPlayingControlTier(controlsVisible, travelDistance = 132.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, start = 20.dp, end = 20.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.remixQueue() },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = Icons.Filled.Shuffle,
-                            contentDescription = strings.remix,
-                            tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
-                            iconSize = 28.dp,
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.skipToPrevious() },
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Previous),
-                            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
-                            contentDescription = strings.previous,
-                            tint = Color.White,
-                            iconSize = 36.dp,
-                        )
-                        MiuixPlayPauseButton(
-                            isPlaying = state.isPlaying,
-                            onClick = { onLyricsInteraction(); playerViewModel.togglePlayPause() },
-                            playDescription = strings.play,
-                            pauseDescription = strings.pause,
-                            tint = Color.White,
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.PlayPause),
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.skipToNext() },
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Next),
-                            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
-                            contentDescription = strings.next,
-                            tint = Color.White,
-                            iconSize = 36.dp,
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.cycleRepeatMode() },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            contentDescription = strings.repeat,
-                            tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
-                            iconSize = 28.dp,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun MiuixLandscapeContent(
     playerViewModel: PlayerViewModel,
     state: dev.shephard.player.player.PlayerUiState,
     track: AudioTrack?,
     navigationDirection: Int,
     pendingCarouselIndex: Int?,
+    carouselStyle: String,
     strings: dev.shephard.player.ui.i18n.Strings,
-    controlsVisible: Boolean,
-    onLyricsInteraction: () -> Unit,
     onShowQueueChange: (Boolean) -> Unit,
     onShowPlaylistsChange: (Boolean) -> Unit,
 ) {
@@ -532,13 +552,9 @@ private fun MiuixLandscapeContent(
                 .fillMaxHeight()
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
-            // Grow the cover back into the space freed by the lyrics-mode transport fade.
-            val controlsReserve by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (controlsVisible) 230.dp else 132.dp,
-                animationSpec = androidx.compose.animation.core.tween(360),
-                label = "miuixLandscapeControlsReserve",
-            )
-            val coverHeightLimit = (maxHeight - controlsReserve).coerceAtLeast(48.dp)
+            // Reserve room for metadata and transport controls so the cover never pushes them
+            // below the landscape viewport on short displays.
+            val coverHeightLimit = (maxHeight - 230.dp).coerceAtLeast(48.dp)
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.Top,
@@ -570,29 +586,28 @@ private fun MiuixLandscapeContent(
             }
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    val artHeight = minOf(maxWidth, coverHeightLimit, configuration.screenHeightDp.dp * .45f)
+                    val pageFraction = when (carouselStyle) {
+                        dev.shephard.player.player.CarouselStyle.TWO_PEEK -> .6f
+                        else -> 1f
+                    }
+                    val artHeight = minOf(maxWidth * pageFraction, coverHeightLimit, configuration.screenHeightDp.dp * .45f) * 1.15f
                     if (state.queue.isNotEmpty()) {
                         dev.shephard.player.ui.components.AlbumCarousel(
                             queue = state.queue,
                             currentIndex = state.currentQueueIndex,
                             requestedIndex = pendingCarouselIndex,
                             isPlaying = state.isPlaying,
+                            carouselStyle = carouselStyle,
                             onSongSelected = playerViewModel::playQueueItemAbsolute,
                             modifier = Modifier.fillMaxWidth().height(artHeight),
                             placeholderColor = MiuixAppTheme.colorScheme.surfaceVariant,
                             placeholderContentColor = MiuixAppTheme.colorScheme.primary,
-                            coverCornerRadius = NowPlayingCoverCornerRadius,
-                            currentCoverModifier = Modifier.nowPlayingTransitionTarget(
-                                NowPlayingTransitionElement.Cover,
-                                cornerRadius = NowPlayingCoverCornerRadius,
-                            ),
                         )
                     } else {
                         Box(Modifier.fillMaxWidth().height(artHeight), contentAlignment = Alignment.Center) {
                             Box(
-                                Modifier.size(artHeight).clip(RoundedCornerShape(NowPlayingCoverCornerRadius))
-                                    .background(MiuixAppTheme.colorScheme.surfaceVariant)
-                                    .nowPlayingTransitionTarget(NowPlayingTransitionElement.Cover, NowPlayingCoverCornerRadius),
+                                Modifier.size(artHeight).clip(RoundedCornerShape(24.dp))
+                                    .background(MiuixAppTheme.colorScheme.surfaceVariant),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.MusicNote, null, tint = MiuixAppTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
@@ -609,130 +624,110 @@ private fun MiuixLandscapeContent(
                         if (current != null) {
                             Text(
                                 current.title, style = MiuixAppTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 12.dp).nowPlayingTransitionTarget(NowPlayingTransitionElement.Title)
+                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp)
                             )
                             Text(
                                 current.artist, style = MiuixAppTheme.typography.bodySmall, color = Color.White.copy(alpha = .7f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 12.dp).nowPlayingTransitionTarget(NowPlayingTransitionElement.Artist)
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp)
                             )
                         }
                     }
                 }
             }
             Column(modifier = Modifier.fillMaxWidth()) {
-                val trackId = track?.id ?: -1L
-                val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
-                val isRemixed by playerViewModel.isRemixed.collectAsState()
-
-                NowPlayingControlTier(controlsVisible, travelDistance = 48.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); onShowQueueChange(true) },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = Icons.AutoMirrored.Filled.QueueMusic,
-                            contentDescription = strings.queue,
-                            tint = Color.White,
-                            iconSize = 22.dp,
-                        )
-                        Box(
-                            modifier = Modifier.nowPlayingTransitionFade().size(48.dp).bounceClick {
-                                onLyricsInteraction()
-                                if (trackId > 0) {
-                                    if (isLiked) onShowPlaylistsChange(true) else playerViewModel.addToLiked(trackId)
-                                }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.animation.AnimatedContent(
-                                targetState = isLiked,
-                                transitionSpec = {
-                                    (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
-                                        androidx.compose.animation.scaleIn(
-                                            initialScale = 0.45f,
-                                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 400f),
-                                        )).togetherWith(
-                                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                                            androidx.compose.animation.scaleOut(targetScale = 1.35f),
-                                    )
-                                },
-                                label = "landscapeLikeMorph",
-                            ) { liked ->
-                                Icon(
-                                    imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
-                                    contentDescription = if (liked) strings.likedSongs else strings.addToPlaylist,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp),
-                                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BouncyIconButton(
+                        onClick = { onShowQueueChange(true) },
+                        icon = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = strings.queue,
+                        tint = Color.White,
+                        iconSize = 22.dp,
+                    )
+                    val trackId = track?.id ?: -1L
+                    val isLiked = trackId > 0 && state.likedSongIds.contains(trackId)
+                    Box(
+                        modifier = Modifier.size(48.dp).bounceClick {
+                            if (trackId > 0) {
+                                if (isLiked) onShowPlaylistsChange(true) else playerViewModel.addToLiked(trackId)
                             }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = isLiked,
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                                    androidx.compose.animation.scaleIn(
+                                        initialScale = 0.45f,
+                                        animationSpec = androidx.compose.animation.core.spring(
+                                            dampingRatio = 0.55f,
+                                            stiffness = 400f,
+                                        ),
+                                    )).togetherWith(
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
+                                        androidx.compose.animation.scaleOut(targetScale = 1.35f),
+                                )
+                            },
+                            label = "landscapeLikeMorph",
+                        ) { liked ->
+                            Icon(
+                                imageVector = if (liked) Icons.Filled.Check else Icons.Filled.Add,
+                                contentDescription = if (liked) strings.likedSongs else strings.addToPlaylist,
+                                tint = Color.White,
+                                modifier = Modifier.size(28.dp),
+                            )
                         }
                     }
                 }
-
-                NowPlayingControlTier(controlsVisible, travelDistance = 200.dp, modifier = Modifier.fillMaxWidth()) {
-                    SeekBarRow(
-                        playerViewModel = playerViewModel,
-                        compact = true,
-                        transitionModifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Progress),
-                        onInteraction = onLyricsInteraction,
+                SeekBarRow(playerViewModel = playerViewModel, compact = true)
+                // Compact landscape transport controls stay proportional to the cover.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isRemixed by playerViewModel.isRemixed.collectAsState()
+                    BouncyIconButton(
+                        onClick = { playerViewModel.remixQueue() },
+                        icon = Icons.Filled.Shuffle,
+                        contentDescription = strings.remix,
+                        tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
+                        iconSize = 18.dp
                     )
-                }
-
-                NowPlayingControlTier(controlsVisible, travelDistance = 120.dp, modifier = Modifier.fillMaxWidth()) {
-                    // Compact landscape transport controls stay proportional to the cover.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.remixQueue() },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = Icons.Filled.Shuffle,
-                            contentDescription = strings.remix,
-                            tint = if (isRemixed) MiuixAppTheme.colorScheme.primary else Color.White,
-                            iconSize = 18.dp,
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.skipToPrevious() },
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Previous),
-                            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
-                            contentDescription = strings.previous,
-                            tint = Color.White,
-                            iconSize = 22.dp,
-                        )
-                        MiuixPlayPauseButton(
-                            isPlaying = state.isPlaying,
-                            onClick = { onLyricsInteraction(); playerViewModel.togglePlayPause() },
-                            playDescription = strings.play,
-                            pauseDescription = strings.pause,
-                            tint = Color.White,
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.PlayPause),
-                            buttonSize = 48.dp,
-                            iconSize = 28.dp,
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.skipToNext() },
-                            modifier = Modifier.nowPlayingTransitionTarget(NowPlayingTransitionElement.Next),
-                            painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
-                            contentDescription = strings.next,
-                            tint = Color.White,
-                            iconSize = 22.dp,
-                        )
-                        BouncyIconButton(
-                            onClick = { onLyricsInteraction(); playerViewModel.cycleRepeatMode() },
-                            modifier = Modifier.nowPlayingTransitionFade(),
-                            icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                            contentDescription = strings.repeat,
-                            tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
-                            iconSize = 18.dp,
-                        )
-                    }
+                    BouncyIconButton(
+                        onClick = { playerViewModel.skipToPrevious() },
+                        painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_rewind),
+                        contentDescription = strings.previous,
+                        tint = Color.White,
+                        iconSize = 22.dp
+                    )
+                    MiuixPlayPauseButton(
+                        isPlaying = state.isPlaying,
+                        onClick = playerViewModel::togglePlayPause,
+                        playDescription = strings.play,
+                        pauseDescription = strings.pause,
+                        tint = Color.White,
+                        buttonSize = 48.dp,
+                        iconSize = 28.dp,
+                    )
+                    BouncyIconButton(
+                        onClick = { playerViewModel.skipToNext() },
+                        painter = androidx.compose.ui.res.painterResource(dev.shephard.player.R.drawable.ic_nowplaying_fforward),
+                        contentDescription = strings.next,
+                        tint = Color.White,
+                        iconSize = 22.dp
+                    )
+                    BouncyIconButton(
+                        onClick = { playerViewModel.cycleRepeatMode() },
+                        icon = if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                        contentDescription = strings.repeat,
+                        tint = if (state.repeatMode != RepeatMode.OFF) MiuixAppTheme.colorScheme.primary else Color.White,
+                        iconSize = 18.dp
+                    )
                 }
             }
             }
@@ -752,7 +747,6 @@ private fun MiuixLandscapeContent(
                 state = state,
                 modifier = Modifier.fillMaxSize(),
                 navigationDirection = navigationDirection,
-                onUserInteraction = onLyricsInteraction,
             )
         }
     }
@@ -767,8 +761,6 @@ internal fun MiuixEmbeddedLyrics(
     titleStyle: androidx.compose.ui.text.TextStyle? = null,
     baseTextStyle: androidx.compose.ui.text.TextStyle? = null,
     navigationDirection: Int = 1,
-    useMiuixLyricsEffect: Boolean = true,
-    onUserInteraction: () -> Unit = {},
 ) {
     // Animate the complete lyrics snapshot by track id. Lyrics/loading updates for the same track
     // replace its content in place, while track changes reuse Now Playing's directional transition.
@@ -786,8 +778,6 @@ internal fun MiuixEmbeddedLyrics(
             foreground = foreground,
             titleStyle = titleStyle,
             baseTextStyle = baseTextStyle,
-            useMiuixLyricsEffect = useMiuixLyricsEffect,
-            onUserInteraction = onUserInteraction,
         )
     }
 }
@@ -800,8 +790,6 @@ private fun MiuixEmbeddedLyricsContent(
     foreground: androidx.compose.ui.graphics.Color,
     titleStyle: androidx.compose.ui.text.TextStyle?,
     baseTextStyle: androidx.compose.ui.text.TextStyle?,
-    useMiuixLyricsEffect: Boolean,
-    onUserInteraction: () -> Unit,
 ) {
     // Yatay mod artık dikeyle birebir aynı animasyonlar — kart kaldırıldı, dik çizgi ile bölünmüş
     val progress by playerViewModel.progress.collectAsState()
@@ -820,11 +808,7 @@ private fun MiuixEmbeddedLyricsContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) { dev.shephard.player.player.PreferencesManager(context) }
     val blurEnabled by preferences.lyricsBackgroundBlurEnabled.collectAsState(initial = true)
-    LaunchedEffect(lyricsListState) {
-        lyricsListState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) onUserInteraction()
-        }
-    }
+    val blurStrength by preferences.lyricsBackgroundBlurStrength.collectAsState(initial = 36f)
 
     val hasWordSync = remember(synced) { synced.any { it.words.isNotEmpty() } }
     val smoothPositionMs = rememberSmoothLyricsPosition(
@@ -865,7 +849,7 @@ private fun MiuixEmbeddedLyricsContent(
                     val textWidthPx = (layoutInfo.viewportSize.width - with(density) { (LyricLineHorizontalPadding * 2).toPx() }).toInt().coerceAtLeast(1)
                     textMeasurer.measure(
                         text = synced[targetIndex].text,
-                        style = lyricLineLayoutStyle(textStyle, enlarge = true),
+                        style = lyricLineLayoutStyle(textStyle),
                         constraints = androidx.compose.ui.unit.Constraints(maxWidth = textWidthPx),
                     ).size.height + with(density) { (LyricLineVerticalPadding * 2).toPx() }.toInt()
                 }
@@ -882,15 +866,7 @@ private fun MiuixEmbeddedLyricsContent(
         }
     }
 
-    Column(
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onUserInteraction,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
+    Column(modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text(
             text = dev.shephard.player.ui.i18n.LocalStrings.current.lyrics,
             style = (titleStyle ?: MiuixAppTheme.typography.titleMedium),
@@ -909,7 +885,7 @@ private fun MiuixEmbeddedLyricsContent(
                     itemsIndexed(synced, key = { index, line -> "${line.timeMs}_$index" }) { index, line ->
                         val isActive = index == activeIndex
                         val distance = if (activeIndex < 0) 0 else kotlin.math.abs(index - activeIndex)
-                        val lineBlur = if (useMiuixLyricsEffect && blurEnabled && activeIndex >= 0) kotlin.math.min(10f, distance * (MiuixLyricBlurStrength / 24f)).dp else 0.dp
+                        val lineBlur = if (blurEnabled && activeIndex >= 0) kotlin.math.min(10f, distance * (blurStrength / 24f)).dp else 0.dp
                         val lyricPositionMs = smoothPositionMs.longValue - syncOffsetMs
                         val wordTimingStarted = line.words.firstOrNull()?.let { lyricPositionMs >= it.startMs } ?: true
                         val scaleLineActive = isActive && wordTimingStarted
@@ -920,43 +896,25 @@ private fun MiuixEmbeddedLyricsContent(
                         val targetColor = when {
                             karaoke -> fg.copy(alpha = 0.45f)
                             isActive -> fg
-                            useMiuixLyricsEffect && index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> fg.copy(alpha = 0.90f)
-                            useMiuixLyricsEffect && distance > 3 -> fg.copy(alpha = 0.40f)
-                            useMiuixLyricsEffect -> fg.copy(alpha = 0.72f)
-                            else -> fg
+                            index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> fg.copy(alpha = 0.90f)
+                            distance > 3 -> fg.copy(alpha = 0.40f)
+                            else -> fg.copy(alpha = 0.72f)
                         }
-                        val targetFadeAlpha = if (!useMiuixLyricsEffect && blurEnabled && activeIndex >= 0 && !isActive) {
-                            when {
-                                index < activeIndex && line.words.isNotEmpty() && distance <= 2 -> 0.90f
-                                distance > 3 -> 0.40f
-                                else -> 0.72f
-                            }
-                        } else 1f
-                        val animatedFadeAlpha by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = targetFadeAlpha,
-                            animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs),
-                            label = "lyricLineFadeH",
-                        )
                         val animatedColor by androidx.compose.animation.animateColorAsState(targetValue = targetColor, animationSpec = androidx.compose.animation.core.tween(LyricMoveDurationMs), label = "lyricLineColorH")
                         val lineSlideOffset by androidx.compose.animation.core.animateDpAsState(targetValue = if (isActive) 0.dp else if (distance == 1) 4.dp else 0.dp, animationSpec = androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "lineSlideH")
                         androidx.compose.foundation.layout.Column(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable {
-                                onUserInteraction()
-                                playerViewModel.seekTo((line.timeMs + syncOffsetMs).coerceAtLeast(0))
-                            }.graphicsLayer {
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { playerViewModel.seekTo((line.timeMs + syncOffsetMs).coerceAtLeast(0)) }.graphicsLayer {
                                 val scale = LyricInactiveScale + (1f - LyricInactiveScale) * activeAmount
                                 scaleX = scale; scaleY = scale
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                                 translationY += lineSlideOffset.toPx() * (if (index < activeIndex) -1f else 1f)
-                                alpha = animatedFadeAlpha
-                            }.then(if (useMiuixLyricsEffect) Modifier.blur(animatedBlur) else Modifier)
-                                .padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
+                            }.blur(animatedBlur).padding(horizontal = LyricLineHorizontalPadding, vertical = LyricLineVerticalPadding),
                         ) {
                             androidx.compose.foundation.layout.Box(modifier = Modifier.fillMaxWidth()) {
                                 SyncedLyricText(
                                     text = line.text,
                                     modifier = Modifier.fillMaxWidth(),
-                                    style = lyricLineLayoutStyle(textStyle, enlarge = true).copy(color = animatedColor),
+                                    style = lyricLineLayoutStyle(textStyle).copy(color = animatedColor),
                                     karaokeLine = if (karaoke) line else null,
                                     positionMs = smoothPositionMs.longValue - syncOffsetMs,
                                     karaokeColor = fg,
@@ -968,8 +926,8 @@ private fun MiuixEmbeddedLyricsContent(
                                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
                                     style = textStyle.copy(
                                         color = animatedColor.copy(alpha = animatedColor.alpha * .78f),
-                                        fontSize = 20.sp,
-                                        lineHeight = 28.sp,
+                                        fontSize = 16.sp,
+                                        lineHeight = 22.sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Left,
                                     ),
                                     karaokeLine = null,
@@ -982,7 +940,7 @@ private fun MiuixEmbeddedLyricsContent(
                 }
             } else if (plain.isNotEmpty()) {
                 LazyColumn(state = lyricsListState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 18.sp, lineHeight = 26.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
+                    items(plain.size) { idx -> Text(text = plain[idx], style = textStyle.copy(color = fg.copy(alpha = 0.82f), fontSize = 13.sp), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                 }
             } else if (state.lyricsLoading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -990,9 +948,10 @@ private fun MiuixEmbeddedLyricsContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        dev.shephard.player.ui.components.RefreshLoadingIndicator(
-                            useMiuix = true,
-                            modifier = Modifier.size(72.dp),
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = primary,
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.dp,
                         )
                         if (state.lyricsAutoSearchLoading) {
                             Text(
@@ -1025,13 +984,58 @@ private fun MiuixEmbeddedLyricsContent(
     }
 }
 
+
 @Composable
-private fun SeekBarRow(
-    playerViewModel: PlayerViewModel,
-    compact: Boolean = false,
-    transitionModifier: Modifier = Modifier,
-    onInteraction: () -> Unit = {},
+private fun AmbientGlowBackground(
+    track: AudioTrack?,
+    isPlaying: Boolean,
+    isAnimated: Boolean = false,
 ) {
+    val darkOverlayAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isPlaying) 0.35f else 0.68f,
+        animationSpec = androidx.compose.animation.core.tween(400),
+        label = "darkOverlayAlpha",
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Animated covers use their first still frame with the same blur treatment as the
+        // regular Now Playing backdrop, instead of leaving the sheet with a black background.
+        androidx.compose.animation.Crossfade(
+            targetState = track?.albumArtUri,
+            animationSpec = androidx.compose.animation.core.tween(
+                durationMillis = 420,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            ),
+            label = "ambientAlbumArtFade",
+        ) { artUri ->
+            if (artUri != null) {
+                AsyncImage(
+                    model = if (isAnimated) rememberStaticArtwork(artUri) else artUri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { scaleX = 1.08f; scaleY = 1.08f }
+                        .blur(radius = 32.dp),
+                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1.25f) }),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MiuixAppTheme.colorScheme.surfaceVariant),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = darkOverlayAlpha)),
+        )
+    }
+}
+
+@Composable
+private fun SeekBarRow(playerViewModel: PlayerViewModel, compact: Boolean = false) {
     val progress by playerViewModel.progress.collectAsState()
     val state by playerViewModel.uiState.collectAsState()
     val smoothFraction = dev.shephard.player.ui.components.rememberSmoothProgressFraction(
@@ -1051,16 +1055,14 @@ private fun SeekBarRow(
         MinimalSeekBar(
         progress = seekFraction ?: smoothFraction,
         onSeekPreview = { fraction ->
-            onInteraction()
             seekFraction = fraction
             if (progress.durationMs > 0) playerViewModel.onSeekPreview((fraction * progress.durationMs).toLong())
         },
         onSeekFinished = { fraction ->
-            onInteraction()
             seekFraction = fraction
             if (progress.durationMs > 0) playerViewModel.onSeekCommit((fraction * progress.durationMs).toLong())
         },
-        modifier = Modifier.padding(horizontal = horizontalInset).then(transitionModifier),
+        modifier = Modifier.padding(horizontal = horizontalInset),
         trackHeight = if (compact) 4.dp else 6.dp,
         expandOnPress = true,
         activeColor = Color.White,
