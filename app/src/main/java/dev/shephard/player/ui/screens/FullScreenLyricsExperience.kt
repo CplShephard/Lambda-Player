@@ -1020,10 +1020,12 @@ private fun LyricsSearchPanel(
 
         var lastResults by remember { mutableStateOf(results) }
         androidx.compose.runtime.SideEffect { if (results.isNotEmpty()) lastResults = results }
+        // A partial provider batch is already actionable. Keep showing it while slower fallbacks
+        // finish instead of replacing usable results with a full-screen spinner.
         val resultPage = when {
+            results.isNotEmpty() -> "results"
             isLoading -> "loading"
-            results.isEmpty() -> "empty"
-            else -> "results"
+            else -> "empty"
         }
         AnimatedContent(
             targetState = resultPage,
@@ -1044,16 +1046,35 @@ private fun LyricsSearchPanel(
                 }
                 else -> {
                     val visibleResults = if (results.isNotEmpty()) results else lastResults
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
-                        contentPadding = PaddingValues(bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(visibleResults, key = { result ->
-                            "${result.source}|${result.sourceId ?: result.id ?: (result.title + result.artist).hashCode()}"
-                        }) { result ->
-                            LyricsSearchResultCard(result = result, primary = primary, textStyle = textStyle, onClick = { onSelect(result) })
+                    Column(Modifier.fillMaxSize()) {
+                        if (isLoading) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RefreshLoadingIndicator(useMiuix = useMiuix, modifier = Modifier.size(26.dp))
+                                Spacer(Modifier.width(8.dp))
+                                BasicText(
+                                    text = strings.lyricsSearching,
+                                    style = textStyle.copy(
+                                        color = LocalLyricsForeground.current.copy(alpha = 0.72f),
+                                        fontSize = 13.sp,
+                                    ),
+                                )
+                            }
+                        }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp),
+                            contentPadding = PaddingValues(bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(visibleResults, key = { result ->
+                                "${result.source}|${result.sourceId ?: result.id ?: (result.title + result.artist).hashCode()}"
+                            }) { result ->
+                                LyricsSearchResultCard(result = result, primary = primary, textStyle = textStyle, onClick = { onSelect(result) })
+                            }
                         }
                     }
                 }

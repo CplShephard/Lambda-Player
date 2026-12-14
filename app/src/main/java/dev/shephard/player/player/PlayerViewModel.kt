@@ -27,6 +27,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,6 +92,13 @@ private data class LyricsDocument(
     val lines: List<String>,
     val syncedLines: List<SyncedLyricLine>,
 )
+
+private data class LyricsProviderAttempt(
+    val source: String,
+    val outcome: Result<List<LyricsSearchResult>>,
+)
+
+private const val ONLINE_LYRICS_PROVIDER_COUNT = 3
 
 data class PlayerUiState(
     val currentTrack: AudioTrack? = null,
@@ -1440,16 +1450,56 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val queries = listOfNotNull(
             listOfNotNull(title, artist).joinToString(" ").takeIf { it.isNotBlank() },
             // Second round with the title alone: helps when the artist tag is romanized
-            // ("Jay Chou") or otherwise written differently from the service's catalogue.
+            // or otherwise written differently from the service's catalogue.
             title?.takeIf { artist != null },
         )
+
         for (query in queries) {
-            val candidates = coroutineScope {
-                val lrclib = async(Dispatchers.IO) { runCatching { searchLrclib(query) }.getOrDefault(emptyList()) }
-                val qqMusic = async { runCatching { searchQqLyrics(query) }.getOrDefault(emptyList()) }
-                val liriqo = async(Dispatchers.IO) { runCatching { LiriqoLyrics.search(query) }.getOrDefault(emptyList()) }
-                lrclib.await() + qqMusic.await() + liriqo.await()
+            // The catalogs already ran concurrently, but the old path only selected a result
+            // after the slowest provider finished. Consume results as they arrive so a confident
+            // candidate can win immediately; otherwise still compare the full batch below.
+            val providers: List<Pair<String, suspend () -> List<LyricsSearchResult>>> = listOf(
+                "LRCLIB" to { searchLrclib(query) },
+                "QQ Music" to { searchQqLyrics(query) },
+                "LiriQo" to { LiriqoLyrics.search(query) },
+            )
+            val attempts = Channel<LyricsProviderAttempt>(capacity = ONLINE_LYRICS_PROVIDER_COUNT)
+            val jobs = providers.map { (source, search) ->
+                viewModelScope.launch(Dispatchers.IO) {
+                    val outcome = try {
+                        Result.success(search())
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        Result.failure(error)
+                    }
+                    attempts.trySend(LyricsProviderAttempt(source, outcome))
+                }
             }
+
+            var candidates = emptyList<LyricsSearchResult>()
+            try {
+                repeat(ONLINE_LYRICS_PROVIDER_COUNT) {
+                    val attempt = attempts.receive()
+                    if (_uiState.value.currentTrack?.id != track.id) return null
+                    candidates = mergeLyricsSearchResults(
+                        existing = candidates,
+                        incoming = attempt.outcome.getOrDefault(emptyList()),
+                    )
+
+                    val strongMatch = candidates
+                        .mapNotNull { candidate -> scoreLyricsCandidate(candidate, track)?.let { candidate to it } }
+                        .maxByOrNull { it.second }
+                        ?.takeIf { it.second >= 7.0 }
+                    if (strongMatch != null) return strongMatch.first
+                }
+            } finally {
+                // Do not wait for optional fallbacks after a confident match, nor leave the sibling
+                // requests running when the track changes or this search is cancelled.
+                jobs.forEach { it.cancel() }
+                attempts.close()
+            }
+
             pickBestLyricsCandidate(candidates, track)?.let { return it }
             if (_uiState.value.currentTrack?.id != track.id) return null
         }
@@ -1772,40 +1822,79 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, isLoading = true)
         lyricsSearchJob = viewModelScope.launch {
             try {
-                val (lrclibAttempt, qqAttempt, liriqoAttempt) = coroutineScope {
-                    val lrclib = async(Dispatchers.IO) { runCatching { searchLrclib(cleanedQuery) } }
-                    val qqMusic = async {
-                        try {
-                            Result.success(searchQqLyrics(cleanedQuery))
-                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                            throw cancelled
-                        } catch (error: Exception) {
-                            Result.failure(error)
+                var results = emptyList<LyricsSearchResult>()
+                var completedSources = 0
+                var successfulSources = 0
+                var autoApplied = false
+
+                // Publish each provider's batch as soon as it completes. The old implementation
+                // awaited LRCLIB + QQ + LiriQo together, so one slow provider hid already-found
+                // results and kept the loading state alive until the slowest timeout.
+                searchLyricsProviders(cleanedQuery, qqCandidateLimit = 3) { attempt, completed ->
+                    if (trackId != _uiState.value.currentTrack?.id) return@searchLyricsProviders
+                    completedSources = completed
+                    if (attempt.outcome.isSuccess) successfulSources++
+                    results = mergeLyricsSearchResults(
+                        existing = results,
+                        incoming = attempt.outcome.getOrDefault(emptyList()),
+                    )
+
+                    val currentTrack = _uiState.value.currentTrack
+                    if (autoApply && !autoApplied && currentTrack != null) {
+                        val strongMatch = results
+                            .mapNotNull { candidate ->
+                                scoreLyricsCandidate(candidate, currentTrack)?.let { candidate to it }
+                            }
+                            .maxByOrNull { it.second }
+                            ?.takeIf { it.second >= 7.0 }
+                            ?.first
+                        if (strongMatch != null) {
+                            setManualLyricsText(strongMatch.rawLyrics)
+                            autoApplied = true
+                            _lyricsSearchState.value = LyricsSearchUiState(
+                                query = cleanedQuery,
+                                autoApplied = true,
+                            )
                         }
                     }
-                    val liriqo = async(Dispatchers.IO) { runCatching { LiriqoLyrics.search(cleanedQuery) } }
-                    Triple(lrclib.await(), qqMusic.await(), liriqo.await())
+
+                    if (!autoApplied) {
+                        val finished = completedSources == ONLINE_LYRICS_PROVIDER_COUNT
+                        _lyricsSearchState.value = LyricsSearchUiState(
+                            query = cleanedQuery,
+                            isLoading = !finished,
+                            results = results,
+                            error = when {
+                                results.isNotEmpty() || !finished -> null
+                                successfulSources == 0 -> "network"
+                                else -> "not_found"
+                            },
+                        )
+                    }
                 }
-                if (trackId != _uiState.value.currentTrack?.id) return@launch
-                val results = (liriqoAttempt.getOrDefault(emptyList()) + lrclibAttempt.getOrDefault(emptyList()) + qqAttempt.getOrDefault(emptyList()))
-                    .distinctBy { "${it.source}|${it.sourceId ?: it.id ?: (it.title.trim().lowercase() + "|" + it.artist.trim().lowercase())}" }
-                    .take(30)
-                val networkFailed = results.isEmpty() && lrclibAttempt.isFailure && qqAttempt.isFailure && liriqoAttempt.isFailure
-                val applicable = results.filter { it.rawLyrics.isNotBlank() }
-                if (autoApply && applicable.isNotEmpty()) {
-                    val track = _uiState.value.currentTrack
-                    val chosen = if (track != null) pickBestLyricsCandidate(applicable, track) else null
-                    if (chosen != null) {
-                        setManualLyricsText(chosen.rawLyrics)
-                        _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, autoApplied = true)
-                        return@launch
-                    } // No safe automatic match: leave the results for an explicit user choice.
+
+                if (trackId != _uiState.value.currentTrack?.id || autoApplied) return@launch
+
+                // Preserve the existing conservative final match selection when no source produced
+                // an early high-confidence result.
+                val currentTrack = _uiState.value.currentTrack
+                val chosen = if (autoApply && currentTrack != null) {
+                    pickBestLyricsCandidate(results, currentTrack)
+                } else null
+                if (chosen != null) {
+                    setManualLyricsText(chosen.rawLyrics)
+                    _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, autoApplied = true)
+                } else {
+                    _lyricsSearchState.value = LyricsSearchUiState(
+                        query = cleanedQuery,
+                        results = results,
+                        error = when {
+                            results.isNotEmpty() -> null
+                            successfulSources == 0 -> "network"
+                            else -> "not_found"
+                        },
+                    )
                 }
-                _lyricsSearchState.value = LyricsSearchUiState(
-                    query = cleanedQuery,
-                    results = results,
-                    error = if (results.isNotEmpty()) null else if (networkFailed) "network" else "not_found",
-                )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -1815,6 +1904,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    private suspend fun searchLyricsProviders(
+        query: String,
+        qqCandidateLimit: Int,
+        onAttempt: (LyricsProviderAttempt, completedSources: Int) -> Unit,
+    ) = coroutineScope {
+        val results = Channel<LyricsProviderAttempt>(capacity = ONLINE_LYRICS_PROVIDER_COUNT)
+        val providers: List<Pair<String, suspend () -> List<LyricsSearchResult>>> = listOf(
+            "LRCLIB" to { searchLrclib(query) },
+            "QQ Music" to { searchQqLyrics(query, maxCandidates = qqCandidateLimit) },
+            "LiriQo" to { LiriqoLyrics.search(query) },
+        )
+
+        providers.forEach { (source, search) ->
+            launch(Dispatchers.IO) {
+                val outcome = try {
+                    Result.success(search())
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
+                results.trySend(LyricsProviderAttempt(source, outcome))
+            }
+        }
+
+        try {
+            repeat(ONLINE_LYRICS_PROVIDER_COUNT) { index ->
+                onAttempt(results.receive(), index + 1)
+            }
+        } finally {
+            results.close()
+        }
+    }
+
+    private fun mergeLyricsSearchResults(
+        existing: List<LyricsSearchResult>,
+        incoming: List<LyricsSearchResult>,
+    ): List<LyricsSearchResult> = (existing + incoming)
+        .distinctBy { "${it.source}|${it.sourceId ?: it.id ?: (it.title.trim().lowercase() + "|" + it.artist.trim().lowercase())}" }
+        .take(30)
 
     fun searchLyricsForCurrentTrack() {
         val track = _uiState.value.currentTrack ?: return
@@ -1884,10 +2014,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val durationSeconds: Double?,
     )
 
-    private suspend fun searchQqLyrics(query: String): List<LyricsSearchResult> = coroutineScope {
-        val candidates = withContext(Dispatchers.IO) { searchQqSongCandidates(query) }.take(6)
+    private suspend fun searchQqLyrics(
+        query: String,
+        maxCandidates: Int = 3,
+    ): List<LyricsSearchResult> = coroutineScope {
+        val candidates = searchQqSongCandidates(query).take(maxCandidates.coerceIn(1, 6))
         candidates.map { candidate ->
-            async(Dispatchers.IO) { runCatching { fetchQqLyrics(candidate) }.getOrNull() }
+            async(Dispatchers.IO) {
+                try {
+                    fetchQqLyrics(candidate)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }.awaitAll().filterNotNull()
     }
 
@@ -1897,10 +2038,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * goes through the `musicu.fcg` gateway used by the QQ Music apps, with the smartbox
      * suggestion endpoint as a fallback.
      */
-    private fun searchQqSongCandidates(query: String): List<QqSongCandidate> {
-        val primary = runCatching { searchQqSongsViaMusicu(query) }.getOrDefault(emptyList())
+    private suspend fun searchQqSongCandidates(query: String): List<QqSongCandidate> {
+        val primary = try {
+            withContext(Dispatchers.IO) { searchQqSongsViaMusicu(query) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
         if (primary.isNotEmpty()) return primary
-        return runCatching { searchQqSongsViaSmartbox(query) }.getOrDefault(emptyList())
+
+        // The first endpoint can take a while to time out. Don't start a second request after the
+        // caller has cancelled this search (for example, after an automatic match was accepted).
+        currentCoroutineContext().ensureActive()
+        return try {
+            withContext(Dispatchers.IO) { searchQqSongsViaSmartbox(query) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private fun searchQqSongsViaMusicu(query: String): List<QqSongCandidate> {

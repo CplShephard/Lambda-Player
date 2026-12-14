@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 internal enum class NowPlayingTransitionStyle { Miuix, M3 }
 
 /** Keep the mini-player and full-screen cover corners identical throughout the shared morph. */
-internal val NowPlayingCoverCornerRadius = 8.dp
+internal val NowPlayingCoverCornerRadius = 20.dp
 
 internal enum class NowPlayingTransitionElement {
     Cover,
@@ -154,7 +154,15 @@ internal class NowPlayingTransitionCoordinator {
     fun startOpening(style: NowPlayingTransitionStyle): Boolean {
         val background = backgroundSource ?: return false
         val elements = sourceElements.toMap()
-        if (!elements.keys.containsAll(NowPlayingTransitionElement.entries)) return false
+        // Mini-player layouts may intentionally omit secondary controls such as previous or seek.
+        // Keep the shared open morph anchored by the artwork and the primary playback controls.
+        val requiredElements = setOf(
+            NowPlayingTransitionElement.Cover,
+            NowPlayingTransitionElement.Title,
+            NowPlayingTransitionElement.Artist,
+            NowPlayingTransitionElement.PlayPause,
+        )
+        if (!elements.keys.containsAll(requiredElements)) return false
 
         targetElements.clear()
         interactiveCloseStartProgress = 1f
