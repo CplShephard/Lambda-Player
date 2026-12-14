@@ -58,6 +58,7 @@ fun AnimatedPlaybackControls(
     playPauseModifier: Modifier = Modifier,
     nextModifier: Modifier = Modifier,
     height: Dp = 90.dp,
+    sideButtonCornerRadius: Dp? = null,
     baseWeight: Float = 1f,
     expansionWeight: Float = 1.1f,
     compressionWeight: Float = 0.65f,
@@ -86,6 +87,7 @@ fun AnimatedPlaybackControls(
     var pendingPlayPauseState by remember { mutableStateOf<Boolean?>(null) }
     var playPauseTapCount by remember { mutableIntStateOf(0) }
     val hapticFeedback = LocalHapticFeedback.current
+    val sideButtonShape = sideButtonCornerRadius?.let { RoundedCornerShape(it) } ?: CircleShape
 
     LaunchedEffect(lastClicked) {
         if (lastClicked != null) {
@@ -157,7 +159,7 @@ fun AnimatedPlaybackControls(
         content = {
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(sideButtonShape)
                     .background(colorPreviousButton)
                     .then(previousModifier)
                     .clickable {
@@ -210,7 +212,7 @@ fun AnimatedPlaybackControls(
 
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(sideButtonShape)
                     .background(colorNextButton)
                     .then(nextModifier)
                     .clickable {

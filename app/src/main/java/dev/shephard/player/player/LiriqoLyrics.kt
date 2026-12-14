@@ -13,8 +13,10 @@ internal object LiriqoLyrics {
     fun search(query: String): List<LyricsSearchResult> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val connection = (URL("https://api.liriqo-alfarrizi.my.id/v1/lyrics?Q=$encoded").openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 20_000
+            // This provider is an optional fallback; cap its tail latency so a stalled resolver
+            // cannot hold an automatic lyrics lookup for twenty seconds.
+            connectTimeout = 5_000
+            readTimeout = 8_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "LambdaPlayer/2.5")
         }
