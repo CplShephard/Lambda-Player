@@ -781,18 +781,25 @@ private fun MiniPlayerHost(
         if (useMiuix) {
             MiniPlayer(
                 state = playerState,
+                progressFlow = playerViewModel.progress,
                 onClick = onOpenNowPlaying,
                 onPlayPauseClick = { playerViewModel.togglePlayPause() },
                 onNextClick = { playerViewModel.skipToNext() },
+                onPreviousClick = { playerViewModel.skipToPrevious() },
+                onSeekPreview = playerViewModel::onSeekPreview,
+                onSeekCommit = playerViewModel::onSeekCommit,
                 enableNowPlayingTransition = true,
             )
         } else {
             M3MiniPlayer(
                 state = playerState,
+                progressFlow = playerViewModel.progress,
                 onClick = onOpenNowPlaying,
                 onPlayPauseClick = { playerViewModel.togglePlayPause() },
                 onNextClick = { playerViewModel.skipToNext() },
                 onPreviousClick = { playerViewModel.skipToPrevious() },
+                onSeekPreview = playerViewModel::onSeekPreview,
+                onSeekCommit = playerViewModel::onSeekCommit,
                 enableNowPlayingTransition = true,
             )
         }

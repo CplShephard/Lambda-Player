@@ -19,6 +19,61 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+/** Shared portrait geometry for the single artwork/title hero as it moves into lyrics mode. */
+internal data class PortraitNowPlayingHeroLayout(
+    val artworkLeft: Dp,
+    val artworkTop: Dp,
+    val artworkSize: Dp,
+    val metadataLeft: Dp,
+    val metadataTop: Dp,
+    val metadataWidth: Dp,
+    val metadataHeight: Dp,
+    val lyricsContentTopInset: Dp,
+)
+
+internal fun portraitNowPlayingHeroLayout(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    lyricsProgress: Float,
+): PortraitNowPlayingHeroLayout {
+    val progress = lyricsProgress.coerceIn(0f, 1f)
+    val compactArtworkSize = 76.dp
+    val compactArtworkLeft = 16.dp
+    val compactArtworkTop = 14.dp
+    val metadataHeight = 64.dp
+
+    // Leave a stable lane for metadata and the bottom transport stack on compact/tall screens.
+    // The cover never collides with the seek bar on short portrait windows.
+    val expandedArtworkSize = minOf(
+        (maxWidth - 52.dp).coerceAtLeast(140.dp),
+        350.dp,
+        (maxHeight - 332.dp).coerceAtLeast(140.dp),
+    )
+    val expandedArtworkLeft = (maxWidth - expandedArtworkSize) / 2f
+    val expandedArtworkTop = 18.dp
+
+    val expandedMetadataLeft = 28.dp
+    val expandedMetadataTop = expandedArtworkTop + expandedArtworkSize + 18.dp
+    val expandedMetadataWidth = (maxWidth - 56.dp).coerceAtLeast(120.dp)
+    val compactMetadataLeft = compactArtworkLeft + compactArtworkSize + 14.dp
+    val compactMetadataTop = compactArtworkTop + (compactArtworkSize - metadataHeight) / 2f
+    val compactMetadataWidth = (maxWidth - compactMetadataLeft - 20.dp).coerceAtLeast(100.dp)
+
+    return PortraitNowPlayingHeroLayout(
+        artworkLeft = lerpNowPlayingDp(expandedArtworkLeft, compactArtworkLeft, progress),
+        artworkTop = lerpNowPlayingDp(expandedArtworkTop, compactArtworkTop, progress),
+        artworkSize = lerpNowPlayingDp(expandedArtworkSize, compactArtworkSize, progress),
+        metadataLeft = lerpNowPlayingDp(expandedMetadataLeft, compactMetadataLeft, progress),
+        metadataTop = lerpNowPlayingDp(expandedMetadataTop, compactMetadataTop, progress),
+        metadataWidth = lerpNowPlayingDp(expandedMetadataWidth, compactMetadataWidth, progress),
+        metadataHeight = metadataHeight,
+        lyricsContentTopInset = compactArtworkTop + compactArtworkSize + 20.dp,
+    )
+}
+
+internal fun lerpNowPlayingDp(start: Dp, end: Dp, fraction: Float): Dp =
+    start + (end - start) * fraction.coerceIn(0f, 1f)
+
 /**
  * Lyrics mode leaves the transport visible initially, then gets out of the way while music plays.
  * A new interaction restarts the timer; pausing or opening a modal always restores the controls.
