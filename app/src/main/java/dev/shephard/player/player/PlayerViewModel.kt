@@ -118,6 +118,8 @@ data class PlayerUiState(
     val amplitude: Float = 0f,
     val currentPlaylistName: String? = null,
     val likedSongIds: List<Long> = emptyList(),
+    // Track that owns the current lyrics payload; null while no track-specific payload is loaded.
+    val lyricsTrackId: Long? = null,
     val lyrics: List<String> = emptyList(),
     val syncedLyrics: List<SyncedLyricLine> = emptyList(),
     val lyricsVisible: Boolean = false,
@@ -236,6 +238,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 currentTrack = track,
                 coverColorAvailable = false,
                 currentQueueIndex = controller?.currentMediaItemIndex?.coerceAtLeast(0) ?: 0,
+                lyricsTrackId = null,
                 lyrics = emptyList(),
                 syncedLyrics = emptyList(),
                 lyricsVisible = false,
@@ -929,7 +932,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _progress.value = PlaybackProgress()
         _uiState.value = _uiState.value.copy(
             currentTrack = null, currentQueueIndex = 0, queue = emptyList(),
-            currentPlaylistName = null, isPlaying = false, lyrics = emptyList(),
+            currentPlaylistName = null, isPlaying = false, lyricsTrackId = null, lyrics = emptyList(),
             syncedLyrics = emptyList(), lyricsVisible = false, lyricsLoading = false,
             lyricsAutoSearchLoading = false,
             glowColorArgb = DEFAULT_GLOW_COLOR, coverColorAvailable = false,
@@ -1344,6 +1347,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (track == null) {
             _lyricsSyncOffsetMs.value = 0
             _uiState.value = _uiState.value.copy(
+                lyricsTrackId = null,
                 lyrics = emptyList(),
                 syncedLyrics = emptyList(),
                 lyricsVisible = false,
@@ -1354,6 +1358,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         _uiState.value = _uiState.value.copy(
+            lyricsTrackId = null,
+            lyrics = emptyList(),
+            syncedLyrics = emptyList(),
+            lyricsVisible = false,
             lyricsLoading = true,
             lyricsAutoSearchLoading = false,
         )
@@ -1412,11 +1420,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.currentTrack?.id != track.id) return
         val resolved = document ?: LyricsDocument(rawText = "", lines = emptyList(), syncedLines = emptyList())
         _uiState.value = _uiState.value.copy(
+            lyricsTrackId = track.id,
             lyrics = resolved.lines,
             syncedLyrics = resolved.syncedLines,
             lyricsVisible = resolved.lines.isNotEmpty(),
         )
-        _lyricsSyncOffsetMs.value = loadLyricsSyncOffset(track.id)
+        val syncOffset = loadLyricsSyncOffset(track.id)
+        if (_uiState.value.currentTrack?.id == track.id && _uiState.value.lyricsTrackId == track.id) {
+            _lyricsSyncOffsetMs.value = syncOffset
+        }
     }
 
     /**
@@ -1632,8 +1644,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val track = _uiState.value.currentTrack ?: return@withContext false
         val raw = loadLyricsFromLrcFile(track) ?: return@withContext false
         if (raw.isBlank()) return@withContext false
-        withContext(Dispatchers.Main) { setManualLyricsText(raw) }
-        true
+        withContext(Dispatchers.Main) {
+            setManualLyricsText(raw, expectedTrackId = track.id)
+            _uiState.value.currentTrack?.id == track.id
+        }
     }
 
     private fun parseLyricsDocument(content: String): LyricsDocument {
@@ -1750,13 +1764,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setManualLyrics(lines: List<String>) = setManualLyricsText(lines.joinToString("\n"))
 
-    fun setManualLyricsText(rawText: String) {
+    fun setManualLyricsText(rawText: String, expectedTrackId: Long? = null) {
         val document = parseLyricsDocument(rawText)
         if (document.lines.isEmpty()) return
         val trackId = _uiState.value.currentTrack?.id ?: return
+        if (expectedTrackId != null && trackId != expectedTrackId) return
         lyricsLoadGeneration++
         lyricsLoadJob?.cancel()
         _uiState.value = _uiState.value.copy(
+            lyricsTrackId = trackId,
             lyricsLoading = false,
             lyricsAutoSearchLoading = false,
             lyrics = document.lines,
@@ -1793,9 +1809,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun ensureLyricsTranslation(targetLang: String) {
         if (targetLang == "off") return
         val current = _uiState.value
-        if (current.syncedLyrics.isEmpty()) return
+        val trackId = current.currentTrack?.id ?: return
+        if (current.lyricsTrackId != trackId || current.syncedLyrics.isEmpty()) return
+        val sourceLyrics = current.syncedLyrics
         viewModelScope.launch {
-            val updated = current.syncedLyrics.map { line ->
+            val updated = sourceLyrics.map { line ->
                 if (targetLang == "original") line
                 else {
                     val translated = try {
@@ -1804,9 +1822,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (translated != null && translated != line.translation) line.copy(translation = translated) else line
                 }
             }
-            // Only update if changed
-            if (updated != current.syncedLyrics) {
-                _uiState.value = _uiState.value.copy(syncedLyrics = updated)
+            // Translation suspends for network access. Do not let a result started for an earlier
+            // song repopulate the lyrics after playback has moved to another track.
+            val latest = _uiState.value
+            if (
+                latest.currentTrack?.id != trackId ||
+                latest.lyricsTrackId != trackId ||
+                latest.syncedLyrics != sourceLyrics
+            ) return@launch
+            if (updated != sourceLyrics) {
+                _uiState.value = latest.copy(syncedLyrics = updated)
             }
         }
     }
@@ -1849,7 +1874,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             ?.takeIf { it.second >= 7.0 }
                             ?.first
                         if (strongMatch != null) {
-                            setManualLyricsText(strongMatch.rawLyrics)
+                            setManualLyricsText(strongMatch.rawLyrics, expectedTrackId = currentTrack.id)
                             autoApplied = true
                             _lyricsSearchState.value = LyricsSearchUiState(
                                 query = cleanedQuery,
@@ -1882,7 +1907,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     pickBestLyricsCandidate(results, currentTrack)
                 } else null
                 if (chosen != null) {
-                    setManualLyricsText(chosen.rawLyrics)
+                    setManualLyricsText(chosen.rawLyrics, expectedTrackId = currentTrack.id)
                     _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, autoApplied = true)
                 } else {
                     _lyricsSearchState.value = LyricsSearchUiState(
@@ -1951,8 +1976,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         searchLyrics(track.title.trim())
     }
 
-    fun selectLyricsSearchResult(result: LyricsSearchResult) {
-        setManualLyricsText(result.rawLyrics)
+    fun selectLyricsSearchResult(result: LyricsSearchResult, expectedTrackId: Long? = null) {
+        val currentTrackId = _uiState.value.currentTrack?.id ?: return
+        if (expectedTrackId != null && expectedTrackId != currentTrackId) return
+        setManualLyricsText(result.rawLyrics, expectedTrackId = expectedTrackId ?: currentTrackId)
         clearLyricsSearch()
     }
 

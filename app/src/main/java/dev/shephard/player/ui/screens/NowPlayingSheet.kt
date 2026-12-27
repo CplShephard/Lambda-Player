@@ -781,8 +781,9 @@ private fun MiuixEmbeddedLyricsContent(
     // Yatay mod artık dikeyle birebir aynı animasyonlar — kart kaldırıldı, dik çizgi ile bölünmüş
     val progress by playerViewModel.progress.collectAsState()
     val syncOffsetMs by playerViewModel.lyricsSyncOffsetMs.collectAsState()
-    val synced = state.syncedLyrics
-    val plain = state.lyrics
+    val lyricsBelongToCurrentTrack = state.currentTrack?.let { state.lyricsTrackId == it.id } == true
+    val synced = if (lyricsBelongToCurrentTrack) state.syncedLyrics else emptyList()
+    val plain = if (lyricsBelongToCurrentTrack) state.lyrics else emptyList()
     val textStyle = baseTextStyle ?: MiuixAppTheme.typography.bodyMedium
     val primary = MiuixAppTheme.colorScheme.primary
     val isPlaying = state.isPlaying

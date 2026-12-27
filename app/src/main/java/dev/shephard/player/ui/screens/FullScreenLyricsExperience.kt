@@ -216,9 +216,9 @@ fun FullScreenLyricsExperience(
     var blurStrength by remember { mutableFloatStateOf(36f) }
     LaunchedEffect(savedBlurStrength) { blurStrength = savedBlurStrength.coerceIn(0f, 64f) }
 
-    var showSearch by remember { mutableStateOf(false) }
+    var showSearch by remember(track?.id) { mutableStateOf(false) }
     // Preserve the visible results while the search panel fades out after selection.
-    var lastSearchForExit by remember { mutableStateOf(searchState) }
+    var lastSearchForExit by remember(track?.id) { mutableStateOf(searchState) }
     androidx.compose.runtime.SideEffect {
         if (showSearch && !searchState.autoApplied) lastSearchForExit = searchState
     }
@@ -226,14 +226,17 @@ fun FullScreenLyricsExperience(
     var showSettings by remember { mutableStateOf(false) }
     var lyricsOnly by remember { mutableStateOf(false) }
     var showOptions by remember { mutableStateOf(false) }
-    var isEditing by remember { mutableStateOf(false) }
-    var editText by remember { mutableStateOf("") }
+    var isEditing by remember(track?.id) { mutableStateOf(false) }
+    var editText by remember(track?.id) { mutableStateOf("") }
+    var importTrackId by remember { mutableStateOf<Long?>(null) }
     var searchQuery by remember(track?.id) {
         mutableStateOf(track?.title.orEmpty())
     }
-    var seekFraction by remember { mutableStateOf<Float?>(null) }
+    var seekFraction by remember(track?.id) { mutableStateOf<Float?>(null) }
 
-    val synced = state.syncedLyrics
+    val lyricsBelongToCurrentTrack = track != null && state.lyricsTrackId == track.id
+    val lyrics = if (lyricsBelongToCurrentTrack) state.lyrics else emptyList()
+    val synced = if (lyricsBelongToCurrentTrack) state.syncedLyrics else emptyList()
     LaunchedEffect(transLang, synced) {
         if (transLang != "off" && synced.isNotEmpty() && synced.any { !it.translation.isNullOrBlank() || transLang != "original" }) {
             playerViewModel.ensureLyricsTranslation(transLang)
@@ -268,10 +271,10 @@ fun FullScreenLyricsExperience(
     } else 0f
 
     // Keep word timings and same-timestamp translations when editing or exporting lyrics.
-    val editSource = remember(state.lyrics, synced) {
+    val editSource = remember(lyrics, synced) {
         if (synced.isNotEmpty()) {
             synced.joinToString("\n") { line -> line.toLrcLine() }
-        } else state.lyrics.joinToString("\n")
+        } else lyrics.joinToString("\n")
     }
     LaunchedEffect(track?.id, editSource, isEditing) {
         if (!isEditing) editText = editSource
@@ -284,11 +287,14 @@ fun FullScreenLyricsExperience(
 
     // Decide only after saved, embedded and automatic lyrics have finished loading.
     // Missing lyrics stay inline instead of interrupting playback with a popup.
-    LaunchedEffect(track?.id, state.lyricsLoading, state.lyrics, skipLyricsPrompt, showSearch) {
+    LaunchedEffect(track?.id, state.lyricsTrackId, state.lyricsLoading, lyrics, skipLyricsPrompt, showSearch) {
         val current = track
-        if (current != null && skipLyricsPrompt != null && !state.lyricsLoading && !showSearch && current.id !in promptedTracks) {
+        if (
+            current != null && state.lyricsTrackId == current.id && skipLyricsPrompt != null &&
+            !state.lyricsLoading && !showSearch && current.id !in promptedTracks
+        ) {
             promptedTracks.add(current.id)
-            if (state.lyrics.isEmpty() && skipLyricsPrompt != true) {
+            if (lyrics.isEmpty() && skipLyricsPrompt != true) {
                 playerViewModel.clearLyricsSearch()
             } else if (playerViewModel.consumeFirstLyricsOpenSearch()) {
                 showSearch = true
@@ -349,7 +355,10 @@ fun FullScreenLyricsExperience(
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 }.getOrNull()
                 if (!raw.isNullOrBlank()) {
-                    withContext(Dispatchers.Main) { playerViewModel.setManualLyricsText(raw) }
+                    val expectedTrackId = importTrackId
+                    withContext(Dispatchers.Main) {
+                        playerViewModel.setManualLyricsText(raw, expectedTrackId = expectedTrackId)
+                    }
                 }
             }
         }
@@ -501,7 +510,7 @@ fun FullScreenLyricsExperience(
                 onOptions = { showOptions = true },
                 onFullScreen = if (showSearch || isEditing) null else ({ lyricsOnly = true }),
                 onSaveEdit = if (isEditing) ({
-                    if (editText != editSource) playerViewModel.setManualLyricsText(editText)
+                    if (editText != editSource) playerViewModel.setManualLyricsText(editText, expectedTrackId = track?.id)
                     isEditing = false
                 }) else null,
                 strings = strings,
@@ -516,7 +525,7 @@ fun FullScreenLyricsExperience(
                     showSettings = showSettings,
                     onDismiss = { showOptions = false },
                     onSearch = { showOptions = false; showSettings = false; showSearch = true },
-                    onImport = { showOptions = false; importLauncher.launch(arrayOf("*/*", "text/*", "text/plain", "application/octet-stream", "application/x-lrc", "text/lrc", "text/x-lrc", "application/ttml+xml", "application/xml")) },
+                    onImport = { showOptions = false; importTrackId = track?.id; importLauncher.launch(arrayOf("*/*", "text/*", "text/plain", "application/octet-stream", "application/x-lrc", "text/lrc", "text/x-lrc", "application/ttml+xml", "application/xml")) },
                     onScanStorage = {
                         showOptions = false
                         scope.launch(Dispatchers.IO) {
@@ -529,14 +538,14 @@ fun FullScreenLyricsExperience(
                     },
                     onEdit = {
                         showOptions = false; showSearch = false
-                        if (isEditing) { if (editText != editSource) playerViewModel.setManualLyricsText(editText); isEditing = false }
+                        if (isEditing) { if (editText != editSource) playerViewModel.setManualLyricsText(editText, expectedTrackId = track?.id); isEditing = false }
                         else isEditing = true
                     },
                     onCopy = {
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         val copied = if (synced.isNotEmpty()) synced.joinToString("\n") { line ->
                             line.text + if (showTranslation && !line.translation.isNullOrBlank()) "\n${line.translation}" else ""
-                        } else state.lyrics.joinToString("\n")
+                        } else lyrics.joinToString("\n")
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(strings.lyrics, copied))
                         android.widget.Toast.makeText(context, strings.lyricsCopied, android.widget.Toast.LENGTH_SHORT).show()
                         showOptions = false
@@ -596,7 +605,7 @@ fun FullScreenLyricsExperience(
             val lyricsPage = when {
                 showSearch -> "search"
                 isEditing -> "edit"
-                state.lyrics.isEmpty() -> "empty"
+                lyrics.isEmpty() -> "empty"
                 else -> "lyrics"
             }
             AnimatedContent(
@@ -622,7 +631,7 @@ fun FullScreenLyricsExperience(
                         onSearch = { playerViewModel.searchLyrics(searchQuery) },
                         onSelect = { result ->
                             lastSearchForExit = searchState
-                            playerViewModel.selectLyricsSearchResult(result)
+                            playerViewModel.selectLyricsSearchResult(result, expectedTrackId = track?.id)
                             showSearch = false
                         },
                         strings = strings,
@@ -780,7 +789,7 @@ fun FullScreenLyricsExperience(
                                 }
                             }
                         } else {
-                            itemsIndexed(state.lyrics, key = { index, line -> "plain_${index}_$line" }) { _, line ->
+                            itemsIndexed(lyrics, key = { index, line -> "plain_${index}_$line" }) { _, line ->
                                 BasicText(
                                     text = line,
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
