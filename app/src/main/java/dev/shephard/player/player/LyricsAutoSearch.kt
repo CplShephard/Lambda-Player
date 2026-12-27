@@ -29,57 +29,76 @@ enum class LyricsAutoSearchMode(val value: String) {
 /** Minimum score a candidate needs before it is applied automatically. */
 internal const val MIN_AUTO_LYRICS_SCORE = 5.0
 
-/** Lowercase, keep letters and digits only, so "Daft Punk" and "daft-punk" compare equal. */
+/** Case-, accent-, and punctuation-insensitive key; "Beyoncé" and "Beyonce" compare equal. */
 internal fun normalizeForLyricsMatch(text: String): String =
-    text.lowercase().filter { it.isLetterOrDigit() }
+    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
+        .filter { it.isLetterOrDigit() }
+
+private val trailingBracketedVersionTag = Regex(
+    """\s*[\(\[（【「『][^)\]）】」』]*(?:\b(?:live|remaster(?:ed)?|remix|radio\s+edit|single\s+version|album\s+version|acoustic(?:\s+version)?|instrumental(?:\s+version)?|karaoke|clean|explicit|demo|official(?:\s+(?:audio|video|music\s+video|mv))?|music\s+video|extended\s+(?:mix|version))\b|现场|伴奏|纯音乐|官方(?:版|音频|视频|MV)|完整版|翻唱|加速版|慢速版)[^)\]）】」』]*[\)\]）】」』]\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+private val trailingDashVersionTag = Regex(
+    """\s*[-–—]\s*(?:\d{4}\s+)?(?:remaster(?:ed)?(?:\s+\d{4})?|live(?:\s+(?:version|at\s+.+))?|radio\s+edit|(?:single|album)\s+version|acoustic(?:\s+version)?|instrumental(?:\s+version)?|karaoke|clean(?:\s+version)?|explicit|demo(?:\s+version)?|remix(?:\s+version)?|extended\s+(?:mix|version)|official\s+(?:audio|video|music\s+video)|music\s+video)\s*$""",
+    RegexOption.IGNORE_CASE,
+)
 
 /**
- * Removes bracketed extras such as "(Live)", "[Remastered]", "（伴奏）" or "【官方版】" and anything after
- * " - " so "晴天 (Live)" and "晴天" are treated as the same title.
+ * Removes only known release/version labels, not arbitrary bracketed text or everything after a dash.
+ * Collapsing arbitrary title suffixes (for example, "Title - Other Title") caused unrelated songs
+ * by the same artist to look like exact matches.
  */
-internal fun stripTitleDecorations(title: String): String =
-    title
-        .replace(Regex("[(\\[（【「『][^)\\]）】」』]*[)\\]）】」』]"), " ")
-        .substringBefore(" - ")
-        .trim()
-        .ifEmpty { title }
+internal fun stripTitleDecorations(title: String): String {
+    var cleaned = title.trim()
+    while (cleaned.isNotEmpty()) {
+        val withoutBracketTag = trailingBracketedVersionTag.replace(cleaned, "").trim()
+        val withoutDashTag = trailingDashVersionTag.replace(withoutBracketTag, "").trim()
+        if (withoutDashTag == cleaned) break
+        cleaned = withoutDashTag
+    }
+    return cleaned.ifEmpty { title.trim() }
+}
+
+private fun usableLyricsName(value: String): String? {
+    val normalized = normalizeForLyricsMatch(value.trim())
+    return normalized.takeIf {
+        it.length >= 2 && it !in setOf(
+            "unknown", "unknownartist", "unknowntitle", "unknowntrack", "variousartists", "none", "untitled",
+        )
+    }
+}
 
 /**
  * Scores an online lyrics candidate against the local track.
- *  - Duration closeness is the strongest signal (within 2 s: +4, 5 s: +2, 10 s: +0.5, otherwise -4).
- *  - Synced (timestamped) lyrics: +2.
- *  - Artist name match: +3.
- *  - Title match: +2 (one title containing the other: +1), ignoring "(Live)"-style extras.
- * Returns null when the candidate has no usable lyrics or does not reach [MIN_AUTO_LYRICS_SCORE].
+ *  - Exact normalized title and artist are required before scoring.
+ *  - When the local duration is known, a candidate duration within 10 s is also required.
+ *  - Duration closeness: within 2 s: +4, 5 s: +2, 10 s: +0.5.
+ *  - Synced (timestamped) lyrics: +2; artist match: +3; exact title: +2.
+ *
+ * Duration, timing quality, and a partial title match alone can never attach another song's lyrics.
+ * Returns null when metadata does not match or the candidate does not reach [MIN_AUTO_LYRICS_SCORE].
  */
 internal fun scoreLyricsCandidate(candidate: LyricsSearchResult, track: AudioTrack): Double? {
-    if (candidate.instrumental) return null
-    if (candidate.rawLyrics.isBlank()) return null
+    if (candidate.instrumental || candidate.rawLyrics.isBlank()) return null
 
-    // A resolver search may return a plausible but unrelated result. Do not auto-apply
-    // an aggregator match without BOTH a comparable title and artist.
-    if (candidate.source.startsWith("LiriQo")) {
-        fun matches(a: String, b: String): Boolean {
-            val x = normalizeForLyricsMatch(a); val y = normalizeForLyricsMatch(b)
-            return x.length >= 2 && y.length >= 2 && (x == y || x.contains(y) || y.contains(x))
-        }
-        if (!matches(stripTitleDecorations(track.title), stripTitleDecorations(candidate.title)) ||
-            !matches(track.artist, candidate.artist)) return null
-        if (candidate.durationSeconds != null && track.durationMs > 0 &&
-            abs(candidate.durationSeconds - track.durationMs / 1000.0) > 15.0) return null
-    }
+    val trackTitle = usableLyricsName(stripTitleDecorations(track.title)) ?: return null
+    val candidateTitle = usableLyricsName(stripTitleDecorations(candidate.title)) ?: return null
+    if (trackTitle != candidateTitle) return null
+
+    // If the local track has no reliable artist tag, metadata cannot distinguish same-titled songs.
+    val trackArtist = usableLyricsName(track.artist) ?: return null
+    val candidateArtist = usableLyricsName(candidate.artist) ?: return null
+    if (trackArtist != candidateArtist) return null
+
     var score = 0.0
-
     if (track.durationMs > 0L) {
-        val candidateDuration = candidate.durationSeconds
-        if (candidateDuration != null) {
-            val diff = abs(candidateDuration - track.durationMs / 1000.0)
-            score += when {
-                diff <= 2.0 -> 4.0
-                diff <= 5.0 -> 2.0
-                diff <= 10.0 -> 0.5
-                else -> -4.0
-            }
+        val candidateDuration = candidate.durationSeconds ?: return null
+        val diff = abs(candidateDuration - track.durationMs / 1000.0)
+        if (diff > 10.0) return null
+        score += when {
+            diff <= 2.0 -> 4.0
+            diff <= 5.0 -> 2.0
+            else -> 0.5
         }
     }
 
@@ -89,26 +108,8 @@ internal fun scoreLyricsCandidate(candidate: LyricsSearchResult, track: AudioTra
         if (Regex("<\\d{1,3}:\\d{2}[.:]\\d{1,3}>").containsMatchIn(candidate.syncedLyrics)) score += 1.5
     }
 
-    val trackArtist = normalizeForLyricsMatch(track.artist)
-    val candidateArtist = normalizeForLyricsMatch(candidate.artist)
-    if (trackArtist.isNotEmpty() && candidateArtist.isNotEmpty() &&
-        (trackArtist == candidateArtist ||
-            trackArtist.contains(candidateArtist) ||
-            candidateArtist.contains(trackArtist))
-    ) {
-        score += 3.0
-    }
-
-    val trackTitle = normalizeForLyricsMatch(stripTitleDecorations(track.title))
-    val candidateTitle = normalizeForLyricsMatch(stripTitleDecorations(candidate.title))
-    if (trackTitle.isNotEmpty() && candidateTitle.isNotEmpty()) {
-        if (trackTitle == candidateTitle) {
-            score += 2.0
-        } else if (trackTitle.contains(candidateTitle) || candidateTitle.contains(trackTitle)) {
-            score += 1.0
-        }
-    }
-
+    score += 3.0 // title and artist metadata have already passed the identity checks above.
+    score += 2.0
     return score.takeIf { it >= MIN_AUTO_LYRICS_SCORE }
 }
 

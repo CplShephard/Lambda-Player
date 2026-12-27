@@ -129,6 +129,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.shephard.player.player.LyricsSearchResult
+import dev.shephard.player.player.LyricsSearchUiState
 import dev.shephard.player.player.PlayerViewModel
 import dev.shephard.player.player.PreferencesManager
 import dev.shephard.player.player.SyncedLyricLine
@@ -218,7 +219,7 @@ fun FullScreenLyricsExperience(
 
     var showSearch by remember(track?.id) { mutableStateOf(false) }
     // Preserve the visible results while the search panel fades out after selection.
-    var lastSearchForExit by remember(track?.id) { mutableStateOf(searchState) }
+    var lastSearchForExit by remember(track?.id) { mutableStateOf(LyricsSearchUiState()) }
     androidx.compose.runtime.SideEffect {
         if (showSearch && !searchState.autoApplied) lastSearchForExit = searchState
     }
@@ -618,21 +619,25 @@ fun FullScreenLyricsExperience(
               when (page) {
                 "search" -> {
                     val displayedSearch = if (showSearch) searchState else lastSearchForExit
+                    val currentTrackId = track?.id
+                    val searchBelongsToCurrentTrack = currentTrackId != null && displayedSearch.trackId == currentTrackId
                     LyricsSearchPanel(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         query = searchQuery,
                         onQueryChange = { searchQuery = it },
-                        isLoading = displayedSearch.isLoading,
-                        results = displayedSearch.results,
-                        error = displayedSearch.error,
+                        isLoading = searchBelongsToCurrentTrack && displayedSearch.isLoading,
+                        results = if (searchBelongsToCurrentTrack) displayedSearch.results else emptyList(),
+                        error = if (searchBelongsToCurrentTrack) displayedSearch.error else null,
                         primary = primary,
                         textStyle = textStyle,
                         listState = searchListState,
                         onSearch = { playerViewModel.searchLyrics(searchQuery) },
                         onSelect = { result ->
-                            lastSearchForExit = searchState
-                            playerViewModel.selectLyricsSearchResult(result, expectedTrackId = track?.id)
-                            showSearch = false
+                            if (searchBelongsToCurrentTrack) {
+                                lastSearchForExit = displayedSearch
+                                playerViewModel.selectLyricsSearchResult(result, expectedTrackId = displayedSearch.trackId)
+                                showSearch = false
+                            }
                         },
                         strings = strings,
                     )
