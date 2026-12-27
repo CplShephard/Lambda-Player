@@ -1907,7 +1907,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     pickBestLyricsCandidate(results, currentTrack)
                 } else null
                 if (chosen != null) {
-                    setManualLyricsText(chosen.rawLyrics, expectedTrackId = currentTrack.id)
+                    val expectedTrackId = currentTrack?.id ?: return@launch
+                    setManualLyricsText(chosen.rawLyrics, expectedTrackId = expectedTrackId)
                     _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, autoApplied = true)
                 } else {
                     _lyricsSearchState.value = LyricsSearchUiState(
