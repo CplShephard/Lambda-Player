@@ -81,6 +81,7 @@ data class LyricsSearchResult(
 
 data class LyricsSearchUiState(
     val query: String = "",
+    val trackId: Long? = null,
     val isLoading: Boolean = false,
     val results: List<LyricsSearchResult> = emptyList(),
     val error: String? = null,
@@ -1374,7 +1375,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val mode = prefs.lyricsAutoSearchMode.first()
 
                 // A lyrics result the user chose manually always wins.
-                val saved = withContext(Dispatchers.IO) { loadSavedLyrics(track.id) }
+                val saved = withContext(Dispatchers.IO) { loadSavedLyrics(track) }
                 if (saved != null) {
                     applyLyricsDocument(track, saved)
                     return@launch
@@ -1432,8 +1433,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Searches online sources, applies the best-scoring candidate and stores it like a manual choice.
-     * Falls back to [fallback] (embedded or .lrc lyrics) when no candidate is good enough.
+     * Searches online sources, applies the best-scoring candidate, and caches its matching metadata
+     * so the result can be revalidated on reload. Falls back to [fallback] when no candidate qualifies.
      */
     private suspend fun autoSearchLyricsAndApply(track: AudioTrack, fallback: LyricsDocument?) {
         if (_uiState.value.currentTrack?.id != track.id) return
@@ -1443,7 +1444,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (_uiState.value.currentTrack?.id != track.id) return
             val onlineDocument = best?.let { parseLyricsDocument(it.rawLyrics) }
             if (onlineDocument != null && onlineDocument.lines.isNotEmpty()) {
-                persistLyricsDocument(track.id, onlineDocument)
+                persistLyricsDocument(track.id, onlineDocument, automaticCandidate = best, trackSourcePath = track.sourcePath)
                 applyLyricsDocument(track, onlineDocument)
             } else {
                 applyLyricsDocument(track, fallback)
@@ -1542,9 +1543,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefs.setVolumeNormalization(mode) }
     }
 
-    private suspend fun loadSavedLyrics(trackId: Long): LyricsDocument? = runCatching {
+    private suspend fun loadSavedLyrics(track: AudioTrack): LyricsDocument? = runCatching {
         val json = prefs.lyricsJson.first()
-        val value = org.json.JSONObject(json).opt(trackId.toString()) ?: return null
+        val value = org.json.JSONObject(json).opt(track.id.toString()) ?: return null
         when (value) {
             is org.json.JSONArray -> {
                 val raw = (0 until value.length()).mapNotNull { value.optString(it).takeIf(String::isNotBlank) }
@@ -1557,7 +1558,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         (0 until lines.length()).mapNotNull { lines.optString(it).takeIf(String::isNotBlank) }
                             .joinToString("\n")
                     }
-                raw?.takeIf(String::isNotBlank)?.let(::parseLyricsDocument)
+                if (raw.isNullOrBlank()) return null
+
+                // New online auto-picks carry the metadata used to approve them. Revalidate that
+                // identity on reload; legacy saved lyrics have no provenance and are preserved.
+                val automaticMatch = value.optJSONObject("automaticMatch")
+                if (automaticMatch != null) {
+                    val savedPath = automaticMatch.optString("trackSourcePath").takeIf(String::isNotBlank)
+                    if (savedPath != null && savedPath != track.sourcePath) return null
+                    val title = automaticMatch.optString("title").takeIf(String::isNotBlank) ?: return null
+                    val artist = automaticMatch.optString("artist").takeIf(String::isNotBlank) ?: return null
+                    val duration = automaticMatch.optDouble("durationSeconds", Double.NaN)
+                        .takeIf { it.isFinite() && it > 0.0 }
+                    val cachedCandidate = LyricsSearchResult(
+                        id = null,
+                        title = title,
+                        artist = artist,
+                        album = "",
+                        durationSeconds = duration,
+                        instrumental = false,
+                        plainLyrics = raw,
+                        syncedLyrics = null,
+                        source = automaticMatch.optString("source", "AUTO"),
+                    )
+                    if (scoreLyricsCandidate(cachedCandidate, track) == null) return null
+                }
+
+                parseLyricsDocument(raw)
             }
             else -> null
         }
@@ -1578,7 +1605,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun loadLyricsFromLrcFile(track: AudioTrack): String? {
         val context = getApplication<Application>()
         val resolver = context.contentResolver
-        val projection = arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.Files.FileColumns.DISPLAY_NAME)
+        val usesRelativePath = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q
+        val pathColumn = if (usesRelativePath) {
+            MediaStore.Files.FileColumns.RELATIVE_PATH
+        } else {
+            MediaStore.Files.FileColumns.DATA
+        }
+        val projection = arrayOf(
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            pathColumn,
+        )
         // Match both .lrc and .lrc.txt (case-insensitive) - %.lrc% covers both
         val cursor = resolver.query(
             MediaStore.Files.getContentUri("external"),
@@ -1590,50 +1627,70 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         cursor.use { c ->
             val idCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
             val nameCol = c.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)
-            val baseName = track.title.replace(" ", "_")
-            val audioFileName = runCatching {
-                resolver.query(track.uri, arrayOf(MediaStore.Audio.Media.DISPLAY_NAME), null, null, null)?.use { ac ->
-                    if (ac.moveToFirst()) ac.getString(0) else null
-                }
-            }.getOrNull()
-            val audioBase = audioFileName?.substringBeforeLast(".")?.takeIf { it.isNotBlank() }
+            val pathCol = c.getColumnIndex(pathColumn)
+            fun normalizedFolder(path: String?): String? {
+                val cleaned = path?.replace('\\', '/')?.trim()?.trimEnd('/')?.trimStart('/')
+                    ?.takeIf(String::isNotBlank) ?: return null
+                val parts = cleaned.split('/')
+                return if (parts.size > 3 && parts[0] == "storage") parts.drop(3).joinToString("/") else cleaned
+            }
+            val trackFolder = normalizedFolder(
+                track.sourcePath?.substringBeforeLast('/') ?: track.folder,
+            )
+            val audioFileName = track.sourcePath?.substringAfterLast('/')?.takeIf(String::isNotBlank)
+                ?: runCatching {
+                    resolver.query(track.uri, arrayOf(MediaStore.Audio.Media.DISPLAY_NAME), null, null, null)?.use { ac ->
+                        if (ac.moveToFirst()) ac.getString(0) else null
+                    }
+                }.getOrNull()
+                ?: track.uri.lastPathSegment?.let { android.net.Uri.decode(it) }
+                    ?.substringAfterLast('/')
+                    ?.takeIf { it.lastIndexOf('.') > 0 && it.substringAfterLast('.').isNotBlank() }
+            val audioBase = audioFileName?.substringBeforeLast(".")?.let(::normalizeForLyricsMatch)
+                ?.takeIf(String::isNotBlank)
+            val titleBase = track.title.trim().takeUnless {
+                it.isBlank() || it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+            }?.let { normalizeForLyricsMatch(stripTitleDecorations(it)) }
+                ?.takeIf { it.length >= 5 && it !in setOf("unknown", "unknownartist", "unknowntitle", "unknowntrack") }
+            val artistBase = track.artist.trim().takeUnless {
+                it.isBlank() || it.equals("<unknown>", ignoreCase = true) || it.equals("unknown", ignoreCase = true)
+            }?.let(::normalizeForLyricsMatch)
+                ?.takeIf { it.length >= 2 && it !in setOf("unknownartist", "variousartists") }
             val candidates = mutableListOf<Triple<Long, String, Int>>()
             while (c.moveToNext()) {
                 val id = c.getLong(idCol)
                 val name = c.getString(nameCol) ?: continue
                 val lower = name.lowercase()
-                // Accept .lrc, .lrc.txt, .txt containing lrc, etc.
-                if (!lower.contains(".lrc")) continue
-                var score = 0
-                if (audioBase != null && lower.contains(audioBase.lowercase())) score = 10
-                else if (lower.contains(baseName.lowercase())) score = 8
-                else if (lower.contains(track.title.lowercase())) score = 6
-                else if (lower.contains(track.artist.lowercase()) && track.artist.isNotBlank() && !track.artist.equals("<unknown>", true)) score = 4
-                else if (track.uri.lastPathSegment?.substringBeforeLast(".")?.let { lower.contains(it.lowercase()) } == true) score = 5
-                // Even low-score files are candidates but ranked
-                candidates.add(Triple(id, name, score))
+                // Accept .lrc and .lrc.txt case-insensitively, but only match this track's own identity.
+                val lrcSuffixIndex = lower.indexOf(".lrc")
+                if (lrcSuffixIndex < 0) continue
+                val fileBaseName = name.substring(0, lrcSuffixIndex)
+                val normalizedName = normalizeForLyricsMatch(fileBaseName)
+                val normalizedTitleName = normalizeForLyricsMatch(stripTitleDecorations(fileBaseName))
+                val candidatePath = pathCol.takeIf { it >= 0 }?.let { c.getString(it) }
+                val candidateFolder = candidatePath?.let {
+                    if (usesRelativePath) it else it.substringBeforeLast('/', "")
+                }?.let(::normalizedFolder)
+                val sameFolder = trackFolder != null && candidateFolder == trackFolder
+                val score = when {
+                    audioBase != null && normalizedName == audioBase -> 12
+                    titleBase != null && artistBase != null &&
+                        normalizedTitleName in setOf(artistBase + titleBase, titleBase + artistBase) -> 10
+                    titleBase != null && normalizedTitleName == titleBase && sameFolder -> 8
+                    else -> 0
+                }
+                // Do not use artist-only, partial-title, or arbitrary fallback LRC files.
+                if (score > 0) candidates.add(Triple(id, name, score))
             }
             val sorted = candidates.sortedByDescending { it.third }
-            // Try best matches first
-            for ((id, _, score) in sorted) {
-                if (score == 0 && sorted.any { it.third > 0 }) continue // skip unrelated if we have better
+            // Only return files whose names match this track; never fall back to another song's LRC.
+            for ((id, _, _) in sorted) {
                 val lrcUri = android.content.ContentUris.withAppendedId(
                     MediaStore.Files.getContentUri("external"), id
                 )
                 val text = runCatching { resolver.openInputStream(lrcUri)?.bufferedReader()?.readText() }.getOrNull()
-                if (text.isNullOrBlank()) continue
-                // Validate looks like lyrics
-                if (text.length < 2) continue
+                if (text.isNullOrBlank() || text.length < 2) continue
                 return text
-            }
-            // Fallback: if no scored candidate, try any .lrc file that might be generic
-            if (sorted.isEmpty()) return null
-            for ((id, _, _) in sorted.take(5)) {
-                val lrcUri = android.content.ContentUris.withAppendedId(
-                    MediaStore.Files.getContentUri("external"), id
-                )
-                val text = runCatching { resolver.openInputStream(lrcUri)?.bufferedReader()?.readText() }.getOrNull()
-                if (!text.isNullOrBlank()) return text
             }
         }
         return null
@@ -1782,7 +1839,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { persistLyricsDocument(trackId, document) }
     }
 
-    private suspend fun persistLyricsDocument(trackId: Long, document: LyricsDocument) {
+    private suspend fun persistLyricsDocument(
+        trackId: Long,
+        document: LyricsDocument,
+        automaticCandidate: LyricsSearchResult? = null,
+        trackSourcePath: String? = null,
+    ) {
         val json = prefs.lyricsJson.first()
         val obj = runCatching { org.json.JSONObject(json) }.getOrNull() ?: org.json.JSONObject()
         val payload = org.json.JSONObject().apply {
@@ -1800,6 +1862,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     put(o)
                 }
             })
+            automaticCandidate?.let { candidate ->
+                put("automaticMatch", org.json.JSONObject().apply {
+                    put("title", candidate.title)
+                    put("artist", candidate.artist)
+                    candidate.durationSeconds?.takeIf { it.isFinite() && it > 0.0 }?.let {
+                        put("durationSeconds", it)
+                    }
+                    put("source", candidate.source)
+                    trackSourcePath?.takeIf(String::isNotBlank)?.let { put("trackSourcePath", it) }
+                })
+            }
         }
         obj.put(trackId.toString(), payload)
         prefs.setLyricsJson(obj.toString())
@@ -1841,10 +1914,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val trackId = _uiState.value.currentTrack?.id
         lyricsSearchJob?.cancel()
         if (cleanedQuery.isBlank()) {
-            _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, error = "empty")
+            _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, trackId = trackId, error = "empty")
             return
         }
-        _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, isLoading = true)
+        _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, trackId = trackId, isLoading = true)
         lyricsSearchJob = viewModelScope.launch {
             try {
                 var results = emptyList<LyricsSearchResult>()
@@ -1878,6 +1951,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             autoApplied = true
                             _lyricsSearchState.value = LyricsSearchUiState(
                                 query = cleanedQuery,
+                                trackId = trackId,
                                 autoApplied = true,
                             )
                         }
@@ -1887,6 +1961,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         val finished = completedSources == ONLINE_LYRICS_PROVIDER_COUNT
                         _lyricsSearchState.value = LyricsSearchUiState(
                             query = cleanedQuery,
+                            trackId = trackId,
                             isLoading = !finished,
                             results = results,
                             error = when {
@@ -1909,10 +1984,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (chosen != null) {
                     val expectedTrackId = currentTrack?.id ?: return@launch
                     setManualLyricsText(chosen.rawLyrics, expectedTrackId = expectedTrackId)
-                    _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, autoApplied = true)
+                    _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, trackId = trackId, autoApplied = true)
                 } else {
                     _lyricsSearchState.value = LyricsSearchUiState(
                         query = cleanedQuery,
+                        trackId = trackId,
                         results = results,
                         error = when {
                             results.isNotEmpty() -> null
@@ -1925,7 +2001,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 throw cancelled
             } catch (_: Exception) {
                 if (trackId == _uiState.value.currentTrack?.id) {
-                    _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, error = "network")
+                    _lyricsSearchState.value = LyricsSearchUiState(query = cleanedQuery, trackId = trackId, error = "network")
                 }
             }
         }
@@ -1979,8 +2055,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectLyricsSearchResult(result: LyricsSearchResult, expectedTrackId: Long? = null) {
         val currentTrackId = _uiState.value.currentTrack?.id ?: return
-        if (expectedTrackId != null && expectedTrackId != currentTrackId) return
-        setManualLyricsText(result.rawLyrics, expectedTrackId = expectedTrackId ?: currentTrackId)
+        val searchTrackId = _lyricsSearchState.value.trackId ?: return
+        if (searchTrackId != currentTrackId) return
+        if (expectedTrackId != null && (expectedTrackId != currentTrackId || expectedTrackId != searchTrackId)) return
+        setManualLyricsText(result.rawLyrics, expectedTrackId = searchTrackId)
         clearLyricsSearch()
     }
 
